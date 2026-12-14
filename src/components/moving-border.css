@@ -1,0 +1,53 @@
+/*
+ * Moving border: the wrapper's background is a conic gradient with one bright arc, rotated by animating
+ * --mb-angle. The inner panel covers all but a --mb-width ring, so only the border shows the light.
+ * ::before repeats the gradient blurred behind the card for the glow (it inherits --mb-gradient already
+ * resolved against the wrapper's animated angle, so it needs no animation of its own).
+ */
+@property --mb-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.moving-border {
+  --mb-color: #f59e0b;
+  --mb-duration: 4s;
+  --mb-width: 2px;
+  --mb-gradient: conic-gradient(from var(--mb-angle),
+    transparent 0% 62%,
+    color-mix(in srgb, var(--mb-color) 60%, transparent) 76%,
+    var(--mb-color) 86%,
+    #fff7e0 90%,
+    transparent 94% 100%);
+  position: relative;
+  isolation: isolate;
+  padding: var(--mb-width);
+  border-radius: var(--radius);
+  background: var(--mb-gradient), color-mix(in srgb, var(--mb-color) 30%, var(--border));
+  animation: mb-spin var(--mb-duration) linear infinite;
+}
+
+.moving-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--mb-gradient);
+  filter: blur(10px);
+  opacity: 0.55;
+}
+
+.moving-border-inner {
+  border-radius: calc(var(--radius) - var(--mb-width));
+  background: var(--surface);
+}
+
+@keyframes mb-spin {
+  to { --mb-angle: 360deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moving-border { animation: none; --mb-angle: 200deg; }
+}
