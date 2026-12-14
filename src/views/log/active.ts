@@ -1,3 +1,4 @@
+import { MOVING_BORDER_BUTTON } from '../../components/moving-border';
 import { startRest, stopRest } from '../../components/rest-timer';
 import { workoutNameInput } from '../../components/workout-name';
 import { pickExercise } from '../../components/exercise-picker';
@@ -200,7 +201,7 @@ function strengthEntry(ctx: Ctx, exerciseId: number, ex: Exercise | undefined, s
   const wIn = numInput(draft.a, 'decimal', `Weight in ${units}`, units, (v) => (draft.a = v));
   const rIn = numInput(draft.b, 'numeric', 'Reps', 'reps', (v) => (draft.b = v));
 
-  const btn = h('button', { type: 'button', class: 'btn-block btn-lg log-submit' }, '✓ Log set');
+  const btn = h('button', { type: 'button', class: `btn-block btn-lg log-submit ${MOVING_BORDER_BUTTON}` }, '✓ Log set');
   btn.addEventListener('click', safe(async () => {
     const w = parseNum(wIn.value);
     const r = parseNum(rIn.value);
@@ -240,7 +241,7 @@ function cardioEntry(ctx: Ctx, exerciseId: number, sets: WorkoutSet[], last: Wor
   const distIn = numInput(draft.a, 'decimal', 'Distance in km', 'km', (v) => (draft.a = v));
   const durIn = numInput(draft.b, 'text', 'Duration (mm:ss)', 'mm:ss', (v) => (draft.b = v));
 
-  const btn = h('button', { type: 'button', class: 'btn-block btn-lg log-submit' }, '✓ Log');
+  const btn = h('button', { type: 'button', class: `btn-block btn-lg log-submit ${MOVING_BORDER_BUTTON}` }, '✓ Log');
   btn.addEventListener('click', safe(async () => {
     const hasDist = distIn.value.trim() !== '';
     const hasDur = durIn.value.trim() !== '';
@@ -366,7 +367,7 @@ function finishBar(ctx: Ctx, setCount: number, ids: number[]): HTMLElement {
   return h('div', { class: 'log-finish-bar' },
     h('div', { class: 'log-finish-inner' },
       h('button', { type: 'button', class: 'btn-secondary log-discard', onclick: discard }, 'Discard'),
-      h('button', { type: 'button', class: 'btn-go grow btn-lg', onclick: finish }, 'Finish workout'),
+      h('button', { type: 'button', class: `btn-go grow btn-lg ${MOVING_BORDER_BUTTON}`, onclick: finish }, 'Finish workout'),
     ),
   );
 }
