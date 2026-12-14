@@ -1,3 +1,4 @@
+import { MOVING_BORDER_BUTTON } from '../components/moving-border';
 import { db } from '../db';
 import { h } from '../lib/dom';
 import { getSettings, isBackupDue } from '../lib/settings';
@@ -96,7 +97,7 @@ async function buildIdle(rerender: (o?: RenderOpts) => Promise<void>): Promise<H
       ? h('a', { class: 'banner log-banner', href: '#/settings', onclick: (e: Event) => { e.preventDefault(); go('settings'); } },
           '💾 No backup in a while — tap to export')
       : null,
-    h('button', { type: 'button', class: 'btn-go btn-block log-start', onclick: start([]) }, 'Start workout'),
+    h('button', { type: 'button', class: `btn-go btn-block log-start ${MOVING_BORDER_BUTTON}`, onclick: start([]) }, 'Start workout'),
     last
       ? h('button', { type: 'button', class: 'btn-secondary btn-block btn-lg', onclick: start(lastIds, last.name) },
           '↻ Repeat last workout')

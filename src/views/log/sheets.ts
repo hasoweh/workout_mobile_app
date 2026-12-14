@@ -1,3 +1,4 @@
+import { movingBorder } from '../../components/moving-border';
 import { db, type Exercise, type WorkoutSet } from '../../db';
 import { newPRsInWorkout, setsVolume, sortSets } from '../../lib/analytics';
 import { h } from '../../lib/dom';
@@ -120,12 +121,12 @@ export async function showSummary(workoutId: number, settings: Settings, names: 
           stat('Volume', volumeKg > 0 ? formatVolume(volumeKg, units) : '—'),
         ),
         prs.length
-          ? h('div', { class: 'log-prs' },
+          ? movingBorder(h('div', {},
               h('h3', {}, `🏆 ${prs.length} new PR${prs.length === 1 ? '' : 's'}`),
               h('ul', { class: 'list' }, ...prs.map((pr) =>
                 h('li', { class: 'log-pr' }, h('span', { class: 'log-pr-icon' }, '🏆'),
                   h('div', {}, h('div', { class: 'log-pr-ex' }, pr.exercise.name), h('div', { class: 'small muted' }, prLabel(pr))))))
-            )
+            ), { class: 'log-prs' })
           : null,
         h('ul', { class: 'list small' }, ...[...perExercise].map(([id, n]) =>
           h('li', { class: 'spread' }, h('span', {}, names.get(id) ?? 'Unknown exercise'), h('span', { class: 'muted' }, `${n} set${n === 1 ? '' : 's'}`)))),

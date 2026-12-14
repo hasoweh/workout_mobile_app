@@ -1,0 +1,76 @@
+/*
+ * Vanilla port of Aceternity UI's "Moving Border".
+ * Card: movingBorder() wraps content; the wrapper's background is a conic gradient with one bright arc, rotated by animating
+ * --mb-angle. The inner panel covers all but a --mb-width ring, so only the border shows the light.
+ * ::before repeats the gradient blurred behind the card for the glow (it inherits --mb-gradient already
+ * resolved against the wrapper's animated angle, so it needs no animation of its own).
+ */
+@property --mb-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* Shared by the card wrapper and the button variant. */
+.moving-border, .mb-btn {
+  --mb-color: #f59e0b;
+  --mb-duration: 4s;
+  --mb-width: 2px;
+  --mb-gradient: conic-gradient(from var(--mb-angle),
+    transparent 0% 62%,
+    color-mix(in srgb, var(--mb-color) 60%, transparent) 76%,
+    var(--mb-color) 86%,
+    #fff7e0 90%,
+    transparent 94% 100%);
+  animation: mb-spin var(--mb-duration) linear infinite;
+}
+
+.moving-border {
+  position: relative;
+  isolation: isolate;
+  padding: var(--mb-width);
+  border-radius: var(--radius);
+  background: var(--mb-gradient), color-mix(in srgb, var(--mb-color) 30%, var(--border));
+}
+
+.moving-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--mb-gradient);
+  filter: blur(10px);
+  opacity: 0.55;
+}
+
+.moving-border-inner {
+  border-radius: calc(var(--radius) - var(--mb-width));
+  background: var(--surface);
+}
+
+/*
+ * Button variant: a class on the <button> itself, so layout is untouched. The fill is clipped to the
+ * padding box and the light shows through a transparent border. Set --mb-fill to the button's colour.
+ * `button.` raises specificity over the global .btn-go/.btn-* backgrounds whatever the CSS order.
+ */
+button.mb-btn {
+  --mb-fill: var(--blue);
+  --mb-color: #ffffff;
+  --mb-duration: 3s;
+  --mb-width: 3px;
+  border: var(--mb-width) solid transparent;
+  background:
+    linear-gradient(var(--mb-fill), var(--mb-fill)) padding-box,
+    var(--mb-gradient) border-box,
+    linear-gradient(color-mix(in srgb, var(--mb-fill) 65%, var(--mb-color)), color-mix(in srgb, var(--mb-fill) 65%, var(--mb-color))) border-box;
+}
+.mb-btn.btn-go { --mb-fill: var(--accent); --mb-color: #fde68a; }
+
+@keyframes mb-spin {
+  to { --mb-angle: 360deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moving-border, .mb-btn { animation: none; --mb-angle: 200deg; }
+}

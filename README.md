@@ -22,7 +22,7 @@ src/
   db.ts            Dexie schema + types (exercises, workouts, sets), default exercise seed
   router.ts        hash router (#/log, #/log/12, ...)
   lib/             shared logic: settings, units/formatting, analytics (e1RM, PRs), backup (JSON/CSV), DOM + UI helpers
-  components/      exercise picker
+  components/      reusable widgets (exercise picker, rest timer, ...) and vanilla ports of UI effects (moving-border)
   views/           one module per tab (log, program, progress, settings; history/ holds the past-workout list and detail used by log), with subfolders for larger tabs
   styles.css       theme tokens (auto dark mode), large tap targets
 public/            icons (generated from icon.svg)
