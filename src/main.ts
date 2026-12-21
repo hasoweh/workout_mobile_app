@@ -6,6 +6,7 @@ import { mountRestTimer } from './components/rest-timer';
 import { startRouter } from './router';
 import { logView } from './views/log';
 import { programView } from './views/program';
+import { foodView } from './views/food';
 import { progressView } from './views/progress';
 import { settingsView } from './views/settings';
 
@@ -18,6 +19,6 @@ const historyRedirect = (_root: HTMLElement, params: string[]) => location.repla
 
 startRouter(
   document.getElementById('app')!,
-  { log: logView, program: programView, history: historyRedirect, progress: progressView, settings: settingsView },
+  { log: logView, program: programView, food: foodView, history: historyRedirect, progress: progressView, settings: settingsView },
   'log',
 );

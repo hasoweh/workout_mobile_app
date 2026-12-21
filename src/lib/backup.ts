@@ -1,4 +1,4 @@
-import { db, legacyMuscles, MUSCLES, type Exercise, type Muscle, type SettingRow, type Workout, type WorkoutSet } from '../db';
+import { db, legacyMuscles, MUSCLES, type Exercise, type Food, type FoodEntry, type FoodSession, type Muscle, type SettingRow, type Workout, type WorkoutSet } from '../db';
 import { sortSets } from './analytics';
 import { getSettings, setSetting, type Settings } from './settings';
 
@@ -13,6 +13,14 @@ export interface BackupFile {
   workouts: Workout[];
   sets: WorkoutSet[];
   settings: BackupSettings;
+  /** Calorie counter data. Absent in backups from before the Food tab; importing those leaves food data as is. */
+  food?: FoodBackup;
+}
+
+export interface FoodBackup {
+  foods: Food[];
+  sessions: FoodSession[];
+  entries: FoodEntry[];
 }
 
 export interface BackupSummary {
@@ -29,12 +37,15 @@ export type ValidationResult = { ok: true; data: BackupFile; summary: BackupSumm
 // ---- Export ----
 
 export async function exportJSON(): Promise<BackupFile> {
-  return db.transaction('r', db.exercises, db.workouts, db.sets, db.settings, async () => {
-    const [exercises, workouts, sets, settings] = await Promise.all([
+  return db.transaction('r', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries], async () => {
+    const [exercises, workouts, sets, settings, foods, sessions, entries] = await Promise.all([
       db.exercises.toArray(),
       db.workouts.toArray(),
       db.sets.toArray(),
       getSettings(),
+      db.foods.toArray(),
+      db.foodSessions.toArray(),
+      db.foodEntries.toArray(),
     ]);
     const { lastBackupAt: _omit, ...exported } = settings;
     void _omit;
@@ -46,6 +57,7 @@ export async function exportJSON(): Promise<BackupFile> {
       workouts,
       sets,
       settings: exported,
+      food: { foods, sessions, entries },
     };
   });
 }
@@ -284,6 +296,53 @@ function parseSet(raw: unknown, i: number, ids: Set<number>, workoutIds: Set<num
   return s;
 }
 
+function parseFood(raw: unknown): FoodBackup | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObj(raw)) fail('"food" must be an object.');
+  const foodIds = new Set<number>();
+  const names = new Set<string>();
+  const foods = reqArray(raw, 'foods').map((f, i): Food => {
+    let where = `Food ${i + 1}`;
+    if (!isObj(f)) fail(`${where} is not an object.`);
+    const id = checkUniqueId(foodIds, f.id, where);
+    if (typeof f.name !== 'string' || !f.name.trim()) fail(`${where}: "name" must be non-empty text.`);
+    where = `Food "${f.name}"`;
+    if (names.has(f.name.toLowerCase())) fail(`${where}: duplicate food name.`);
+    names.add(f.name.toLowerCase());
+    if (!isFiniteNum(f.kcal) || f.kcal < 0) fail(`${where}: "kcal" must be a non-negative number.`);
+    if (!isFiniteNum(f.per) || f.per <= 0) fail(`${where}: "per" must be a positive number.`);
+    if (f.unit !== 'g' && f.unit !== 'ml') fail(`${where}: "unit" must be "g" or "ml".`);
+    return { id, name: f.name, kcal: f.kcal, per: f.per, unit: f.unit, createdAt: reqTimestamp(f, 'createdAt', where) };
+  });
+  const sessionIds = new Set<number>();
+  const sessions = reqArray(raw, 'sessions').map((s, i): FoodSession => {
+    const where = `Food counter ${i + 1}`;
+    if (!isObj(s)) fail(`${where} is not an object.`);
+    const out: FoodSession = { id: checkUniqueId(sessionIds, s.id, where), startedAt: reqTimestamp(s, 'startedAt', where) };
+    if (s.endedAt !== undefined && s.endedAt !== null) out.endedAt = reqTimestamp(s, 'endedAt', where);
+    return out;
+  });
+  if (sessions.filter((s) => s.endedAt === undefined).length > 1) fail('More than one food counter is marked as open.');
+  const entryIds = new Set<number>();
+  const entries = reqArray(raw, 'entries').map((e, i): FoodEntry => {
+    const where = `Food entry ${i + 1}`;
+    if (!isObj(e)) fail(`${where} is not an object.`);
+    const id = checkUniqueId(entryIds, e.id, where);
+    if (!isPosInt(e.sessionId) || !sessionIds.has(e.sessionId)) fail(`${where}: refers to counter ${JSON.stringify(e.sessionId)}, which is not in the file.`);
+    // foodId may point at a since-deleted food: entries carry their own name and calories.
+    if (!isPosInt(e.foodId)) fail(`${where}: "foodId" must be a positive whole number.`);
+    if (typeof e.name !== 'string') fail(`${where}: "name" must be text.`);
+    if (!isFiniteNum(e.amount) || e.amount < 0) fail(`${where}: "amount" must be a non-negative number.`);
+    if (!isFiniteNum(e.kcal) || e.kcal < 0) fail(`${where}: "kcal" must be a non-negative number.`);
+    if (e.unit !== 'g' && e.unit !== 'ml') fail(`${where}: "unit" must be "g" or "ml".`);
+    return {
+      id, sessionId: e.sessionId, foodId: e.foodId, name: e.name, amount: e.amount, unit: e.unit, kcal: e.kcal,
+      createdAt: reqTimestamp(e, 'createdAt', where),
+    };
+  });
+  return { foods, sessions, entries };
+}
+
 function parseSettings(raw: unknown): BackupSettings {
   if (raw === undefined || raw === null) return {};
   // Accept either { key: value } or Dexie-style [{ key, value }] rows.
@@ -353,6 +412,7 @@ export function validateBackup(data: unknown): ValidationResult {
     }
 
     const settings = parseSettings(data.settings);
+    const food = parseFood(data.food);
     const starts = workouts.map((w) => w.startedAt);
     return {
       ok: true,
@@ -361,6 +421,7 @@ export function validateBackup(data: unknown): ValidationResult {
         schemaVersion: version,
         exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '',
         exercises, workouts, sets, settings,
+        ...(food ? { food } : {}),
       },
       summary: {
         workouts: workouts.length,
@@ -380,7 +441,7 @@ export function validateBackup(data: unknown): ValidationResult {
 
 /** Replaces ALL data with a validated backup, preserving ids. Keeps this device's lastBackupAt. */
 export async function importBackup(data: BackupFile): Promise<void> {
-  await db.transaction('rw', db.exercises, db.workouts, db.sets, db.settings, async () => {
+  await db.transaction('rw', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries], async () => {
     const lastBackupAt = (await db.settings.get('lastBackupAt'))?.value ?? null;
     await Promise.all([db.sets.clear(), db.workouts.clear(), db.exercises.clear(), db.settings.clear()]);
     await db.exercises.bulkAdd(data.exercises);
@@ -389,5 +450,11 @@ export async function importBackup(data: BackupFile): Promise<void> {
     const rows: SettingRow[] = Object.entries(data.settings).map(([key, value]) => ({ key, value }));
     rows.push({ key: 'lastBackupAt', value: lastBackupAt });
     await db.settings.bulkAdd(rows);
+    if (data.food) {
+      await Promise.all([db.foodEntries.clear(), db.foodSessions.clear(), db.foods.clear()]);
+      await db.foods.bulkAdd(data.food.foods);
+      await db.foodSessions.bulkAdd(data.food.sessions);
+      await db.foodEntries.bulkAdd(data.food.entries);
+    }
   });
 }

@@ -56,11 +56,48 @@ export interface SettingRow {
   value: unknown;
 }
 
+export type FoodUnit = 'g' | 'ml';
+
+/** A food in the calorie lookup: `kcal` calories per `per` grams (or ml). */
+export interface Food {
+  id: number;
+  name: string;
+  kcal: number;
+  per: number;
+  unit: FoodUnit;
+  createdAt: number;
+}
+
+/** One calorie counter (typically a day). At most one is open (no endedAt) at a time. */
+export interface FoodSession {
+  id: number;
+  startedAt: number;
+  endedAt?: number;
+}
+
+/**
+ * One eaten portion. Name, unit and kcal are copied from the food when logged, so editing or
+ * deleting a food later never changes past totals.
+ */
+export interface FoodEntry {
+  id: number;
+  sessionId: number;
+  foodId: number;
+  name: string;
+  amount: number;
+  unit: FoodUnit;
+  kcal: number;
+  createdAt: number;
+}
+
 export const db = new Dexie('workout-tracker') as Dexie & {
   exercises: EntityTable<Exercise, 'id'>;
   workouts: EntityTable<Workout, 'id'>;
   sets: EntityTable<WorkoutSet, 'id'>;
   settings: EntityTable<SettingRow, 'key'>;
+  foods: EntityTable<Food, 'id'>;
+  foodSessions: EntityTable<FoodSession, 'id'>;
+  foodEntries: EntityTable<FoodEntry, 'id'>;
 };
 
 // Only indexed fields are listed. Bump the version and add a new stores() call for schema changes.
@@ -100,7 +137,30 @@ db.version(5)
   .stores({})
   .upgrade((tx) => addMissingDefaults(tx.table('exercises')));
 
-db.on('populate', (tx) => addMissingDefaults(tx.table('exercises')));
+// v6: calorie counter.
+db.version(6)
+  .stores({ foods: '++id, &name', foodSessions: '++id, startedAt', foodEntries: '++id, sessionId, foodId' })
+  .upgrade((tx) => addDefaultFoods(tx.table('foods')));
+
+db.on('populate', async (tx) => {
+  await addMissingDefaults(tx.table('exercises'));
+  await addDefaultFoods(tx.table('foods'));
+});
+
+const DEFAULT_FOODS: Array<Omit<Food, 'id' | 'createdAt'>> = [
+  { name: 'Milk', kcal: 64, per: 100, unit: 'ml' },
+  { name: 'Rice', kcal: 350, per: 100, unit: 'g' },
+  { name: 'Chicken', kcal: 115, per: 100, unit: 'g' },
+  { name: 'Quark', kcal: 70, per: 100, unit: 'g' },
+];
+
+async function addDefaultFoods(table: Dexie.Table<Food, number>): Promise<void> {
+  const existing = new Set((await table.toArray()).map((f) => f.name.toLowerCase()));
+  const now = Date.now();
+  await table.bulkAdd(
+    DEFAULT_FOODS.filter((f) => !existing.has(f.name.toLowerCase())).map((f) => ({ ...f, createdAt: now }) as Food),
+  );
+}
 
 async function addMissingDefaults(table: Dexie.Table<Exercise, number>): Promise<void> {
   const existing = new Set((await table.toArray()).map((e) => e.name.toLowerCase()));
