@@ -1,0 +1,25 @@
+/* Food (calorie counter) tab. Shared components live in styles.css. */
+
+.food { gap: 16px; }
+.food h1 { margin-bottom: 0; }
+.food-h2 { font-size: 1.15rem; margin: 0; }
+
+.food-total { display: flex; flex-direction: column; gap: 8px; }
+.food-total-label {
+  font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+}
+.food-total-value { font-size: 2.75rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.food-total-unit { font-size: 1.1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+
+.food-chip-new { background: transparent; border-color: var(--border); color: var(--link); }
+
+.food-entry { display: flex; align-items: center; gap: 8px; }
+.food-entry-kcal { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.food-preview { font-size: 1.75rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.food-per-row { align-items: flex-end; }
+
+.food-error {
+  margin: 0; padding: 12px 16px; border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--text);
+}
