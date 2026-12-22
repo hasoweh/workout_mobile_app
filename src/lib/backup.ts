@@ -312,7 +312,10 @@ function parseFood(raw: unknown): FoodBackup | undefined {
     if (!isFiniteNum(f.kcal) || f.kcal < 0) fail(`${where}: "kcal" must be a non-negative number.`);
     if (!isFiniteNum(f.per) || f.per <= 0) fail(`${where}: "per" must be a positive number.`);
     if (f.unit !== 'g' && f.unit !== 'ml') fail(`${where}: "unit" must be "g" or "ml".`);
-    return { id, name: f.name, kcal: f.kcal, per: f.per, unit: f.unit, createdAt: reqTimestamp(f, 'createdAt', where) };
+    const food: Food = { id, name: f.name, kcal: f.kcal, per: f.per, unit: f.unit, createdAt: reqTimestamp(f, 'createdAt', where) };
+    const protein = optNumber(f, 'protein', where);
+    if (protein !== undefined) food.protein = protein;
+    return food;
   });
   const sessionIds = new Set<number>();
   const sessions = reqArray(raw, 'sessions').map((s, i): FoodSession => {
@@ -335,10 +338,13 @@ function parseFood(raw: unknown): FoodBackup | undefined {
     if (!isFiniteNum(e.amount) || e.amount < 0) fail(`${where}: "amount" must be a non-negative number.`);
     if (!isFiniteNum(e.kcal) || e.kcal < 0) fail(`${where}: "kcal" must be a non-negative number.`);
     if (e.unit !== 'g' && e.unit !== 'ml') fail(`${where}: "unit" must be "g" or "ml".`);
-    return {
+    const entry: FoodEntry = {
       id, sessionId: e.sessionId, foodId: e.foodId, name: e.name, amount: e.amount, unit: e.unit, kcal: e.kcal,
       createdAt: reqTimestamp(e, 'createdAt', where),
     };
+    const protein = optNumber(e, 'protein', where);
+    if (protein !== undefined) entry.protein = protein;
+    return entry;
   });
   return { foods, sessions, entries };
 }

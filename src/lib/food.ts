@@ -5,6 +5,11 @@ export function caloriesFor(food: Pick<Food, 'kcal' | 'per'>, amount: number): n
   return Math.round((food.kcal * amount / food.per) * 10) / 10;
 }
 
+/** Protein grams for `amount` g/ml of `food`, rounded to 0.1; undefined when the food has no protein value. */
+export function proteinFor(food: Pick<Food, 'protein' | 'per'>, amount: number): number | undefined {
+  return food.protein === undefined ? undefined : Math.round((food.protein * amount / food.per) * 10) / 10;
+}
+
 /** The open counter, if any. */
 export async function getOpenSession(): Promise<FoodSession | undefined> {
   return db.foodSessions.orderBy('startedAt').reverse().filter((s) => s.endedAt === undefined).first();
@@ -17,15 +22,21 @@ export async function sessionEntries(sessionId: number): Promise<FoodEntry[]> {
 
 export const totalKcal = (entries: FoodEntry[]) => entries.reduce((sum, e) => sum + e.kcal, 0);
 
+/** Protein over the entries that have a protein value. */
+export const totalProtein = (entries: FoodEntry[]) => entries.reduce((sum, e) => sum + (e.protein ?? 0), 0);
+
 /** Logs `amount` of `food` to the open counter, opening one if needed. */
 export async function logFood(food: Food, amount: number): Promise<void> {
   await db.transaction('rw', db.foodSessions, db.foodEntries, async () => {
     const now = Date.now();
     const session = await getOpenSession();
     const sessionId = session?.id ?? await db.foodSessions.add({ startedAt: now } as FoodSession);
-    await db.foodEntries.add({
+    const entry = {
       sessionId, foodId: food.id, name: food.name, amount, unit: food.unit, kcal: caloriesFor(food, amount), createdAt: now,
-    } as FoodEntry);
+    } as FoodEntry;
+    const protein = proteinFor(food, amount);
+    if (protein !== undefined) entry.protein = protein;
+    await db.foodEntries.add(entry);
   });
 }
 
@@ -40,10 +51,10 @@ export async function closeSession(): Promise<void> {
 }
 
 /** Closed counters with their totals, newest first. */
-export async function pastSessions(limit: number): Promise<Array<{ session: FoodSession; kcal: number; count: number }>> {
+export async function pastSessions(limit: number): Promise<Array<{ session: FoodSession; kcal: number; protein: number; count: number }>> {
   const sessions = await db.foodSessions.orderBy('startedAt').reverse().filter((s) => s.endedAt !== undefined).limit(limit).toArray();
   return Promise.all(sessions.map(async (session) => {
     const entries = await db.foodEntries.where('sessionId').equals(session.id).toArray();
-    return { session, kcal: totalKcal(entries), count: entries.length };
+    return { session, kcal: totalKcal(entries), protein: totalProtein(entries), count: entries.length };
   }));
 }
