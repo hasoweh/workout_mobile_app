@@ -109,11 +109,14 @@ async function openEditor(ex: Exercise | null, onChange: () => Promise<void>): P
     if (!ex) return;
     if (!(await confirmDialog(`Delete "${ex.name}"? This can't be undone.`, { confirmLabel: 'Delete', danger: true }))) return;
     try {
-      await db.transaction('rw', db.exercises, db.sets, db.workouts, async () => {
+      await db.transaction('rw', db.exercises, db.sets, db.workouts, db.programs, async () => {
         // Re-check inside the transaction in case a set was logged meanwhile.
         if ((await db.sets.where('exerciseId').equals(ex.id).count()) > 0) throw new Error('This exercise has logged sets.');
         // Drop it from any workout's exercise list (e.g. added to a workout but never logged).
         await db.workouts.toCollection().modify((w) => { w.exerciseIds = w.exerciseIds.filter((id) => id !== ex.id); });
+        await db.programs.toCollection().modify((p) => {
+          for (const d of p.days) d.exercises = d.exercises.filter((e) => e.exerciseId !== ex.id);
+        });
         await db.exercises.delete(ex.id);
       });
     } catch (err) {

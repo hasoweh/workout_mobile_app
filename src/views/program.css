@@ -2,22 +2,19 @@
 
 .program h1 { margin-bottom: 0; }
 .program h2 { font-size: 1.15rem; margin: 0; }
-.program-intro { margin: 0; }
+.program p { margin: 0; }
 .program-banner { display: block; color: var(--text); text-decoration: none; font-weight: 500; }
 
-/* Picker */
-.program-pick p { margin: 0; }
-.program-pick-days { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.program-back { color: var(--link); text-decoration: none; font-weight: 600; }
 
-/* This week */
-.program-week { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.program-week-days { display: flex; gap: 6px; }
-.program-week-day {
-  min-width: 40px; height: 32px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center;
-  border: 1px solid transparent; background: var(--surface-2); font-weight: 700; font-size: 0.875rem; color: var(--muted);
-}
-.program-week-day.next { border-color: var(--accent); color: var(--text); }
-.program-week-day.done { background: var(--accent); border-color: transparent; color: #fff; }
+/* Program list */
+.program-card-link { color: inherit; text-decoration: none; }
+.program-card-text { min-width: 0; overflow-wrap: anywhere; }
+
+/* Editor */
+.program-day-name { font-weight: 700; font-size: 1.1rem; }
+.program-sets { width: 64px; flex-shrink: 0; text-align: center; }
+.program-sets + span { flex-shrink: 0; }
 
 /* Day cards */
 .program-day.next { border-color: var(--accent); }

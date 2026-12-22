@@ -19,7 +19,7 @@ npm run icons      # regenerate PNG icons from public/icon.svg
 ```
 src/
   main.ts          entry: registers service worker, requests persistent storage, starts router
-  db.ts            Dexie schema + types (exercises, workouts, sets), default exercise seed
+  db.ts            Dexie schema + types (exercises, workouts, sets, programs, food), default exercise seed
   router.ts        hash router (#/log, #/log/12, ...)
   lib/             shared logic: settings, units/formatting, analytics (e1RM, PRs), backup (JSON/CSV), DOM + UI helpers
   components/      reusable widgets (exercise picker, rest timer, ...) and vanilla ports of UI effects (moving-border)
