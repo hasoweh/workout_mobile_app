@@ -1,4 +1,4 @@
-import { db, legacyMuscles, MUSCLES, type Exercise, type Food, type FoodEntry, type FoodSession, type Muscle, type SettingRow, type Workout, type WorkoutSet } from '../db';
+import { db, legacyMuscles, MUSCLES, type Exercise, type Food, type FoodEntry, type FoodSession, type Muscle, type Program, type ProgramDay, type ProgramExercise, type SettingRow, type Workout, type WorkoutSet } from '../db';
 import { sortSets } from './analytics';
 import { getSettings, setSetting, type Settings } from './settings';
 
@@ -15,6 +15,8 @@ export interface BackupFile {
   settings: BackupSettings;
   /** Calorie counter data. Absent in backups from before the Food tab; importing those leaves food data as is. */
   food?: FoodBackup;
+  /** User-made programs. Absent in backups from before they existed; importing those keeps the current programs. */
+  programs?: Program[];
 }
 
 export interface FoodBackup {
@@ -37,8 +39,8 @@ export type ValidationResult = { ok: true; data: BackupFile; summary: BackupSumm
 // ---- Export ----
 
 export async function exportJSON(): Promise<BackupFile> {
-  return db.transaction('r', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries], async () => {
-    const [exercises, workouts, sets, settings, foods, sessions, entries] = await Promise.all([
+  return db.transaction('r', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries, db.programs], async () => {
+    const [exercises, workouts, sets, settings, foods, sessions, entries, programs] = await Promise.all([
       db.exercises.toArray(),
       db.workouts.toArray(),
       db.sets.toArray(),
@@ -46,6 +48,7 @@ export async function exportJSON(): Promise<BackupFile> {
       db.foods.toArray(),
       db.foodSessions.toArray(),
       db.foodEntries.toArray(),
+      db.programs.toArray(),
     ]);
     const { lastBackupAt: _omit, ...exported } = settings;
     void _omit;
@@ -58,6 +61,7 @@ export async function exportJSON(): Promise<BackupFile> {
       sets,
       settings: exported,
       food: { foods, sessions, entries },
+      programs,
     };
   });
 }
@@ -349,6 +353,43 @@ function parseFood(raw: unknown): FoodBackup | undefined {
   return { foods, sessions, entries };
 }
 
+function parsePrograms(raw: unknown, exerciseIds: Set<number>): Program[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) fail('"programs" must be a list.');
+  const text = (obj: Record<string, unknown>, key: string, where: string): string => {
+    const v = obj[key];
+    if (typeof v !== 'string' || !v.trim()) fail(`${where}: "${key}" must be non-empty text.`);
+    return v;
+  };
+  const ids = new Set<string>();
+  return raw.map((p: unknown, i): Program => {
+    const where = `Program ${i + 1}`;
+    if (!isObj(p)) fail(`${where} is not an object.`);
+    const id = text(p, 'id', where);
+    if (ids.has(id)) fail(`${where}: duplicate id ${id}.`);
+    ids.add(id);
+    const keys = new Set<string>();
+    const days = reqArray(p, 'days').map((d, j): ProgramDay => {
+      const dayWhere = `${where}, day ${j + 1}`;
+      if (!isObj(d)) fail(`${dayWhere} is not an object.`);
+      const key = text(d, 'key', dayWhere);
+      if (keys.has(key)) fail(`${dayWhere}: duplicate key ${key}.`);
+      keys.add(key);
+      const exercises = reqArray(d, 'exercises').map((e, k): ProgramExercise => {
+        const exWhere = `${dayWhere}, exercise ${k + 1}`;
+        if (!isObj(e)) fail(`${exWhere} is not an object.`);
+        if (!isPosInt(e.exerciseId)) fail(`${exWhere}: "exerciseId" must be a positive whole number.`);
+        if (!isPosInt(e.sets)) fail(`${exWhere}: "sets" must be a positive whole number.`);
+        return { exerciseId: e.exerciseId, sets: e.sets, reps: optString(e, 'reps', exWhere) ?? '' };
+      });
+      // As for workouts, drop references to exercises that no longer exist.
+      return { key, name: text(d, 'name', dayWhere), exercises: exercises.filter((e) => exerciseIds.has(e.exerciseId)) };
+    });
+    if (days.length === 0) fail(`${where} has no days.`);
+    return { id, name: text(p, 'name', where), days, createdAt: reqTimestamp(p, 'createdAt', where) };
+  });
+}
+
 function parseSettings(raw: unknown): BackupSettings {
   if (raw === undefined || raw === null) return {};
   // Accept either { key: value } or Dexie-style [{ key, value }] rows.
@@ -376,10 +417,6 @@ function parseSettings(raw: unknown): BackupSettings {
   if (obj.restSeconds !== undefined) {
     if (!isFiniteNum(obj.restSeconds) || obj.restSeconds < 0) fail('Settings: "restSeconds" must be a non-negative number.');
     out.restSeconds = obj.restSeconds;
-  }
-  if (obj.programId !== undefined) {
-    if (obj.programId !== null && typeof obj.programId !== 'string') fail('Settings: "programId" must be text or null.');
-    out.programId = obj.programId;
   }
   for (const key of ['kcalGoal', 'proteinGoal'] as const) {
     const goal = obj[key];
@@ -425,6 +462,7 @@ export function validateBackup(data: unknown): ValidationResult {
 
     const settings = parseSettings(data.settings);
     const food = parseFood(data.food);
+    const programs = parsePrograms(data.programs, exerciseIds);
     const starts = workouts.map((w) => w.startedAt);
     return {
       ok: true,
@@ -434,6 +472,7 @@ export function validateBackup(data: unknown): ValidationResult {
         exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '',
         exercises, workouts, sets, settings,
         ...(food ? { food } : {}),
+        ...(programs ? { programs } : {}),
       },
       summary: {
         workouts: workouts.length,
@@ -453,14 +492,16 @@ export function validateBackup(data: unknown): ValidationResult {
 
 /** Replaces ALL data with a validated backup, preserving ids. Keeps this device's lastBackupAt. */
 export async function importBackup(data: BackupFile): Promise<void> {
-  await db.transaction('rw', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries], async () => {
+  await db.transaction('rw', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries, db.programs], async () => {
     const lastBackupAt = (await db.settings.get('lastBackupAt'))?.value ?? null;
     // Backups from before food goals existed leave the current goals alone, like the food data below.
     const keptGoals = (await db.settings.bulkGet(['kcalGoal', 'proteinGoal'])).filter((r) => r !== undefined && !(r.key in data.settings)) as SettingRow[];
-    await Promise.all([db.sets.clear(), db.workouts.clear(), db.exercises.clear(), db.settings.clear()]);
+    const programs = data.programs ?? await remapPrograms(data.exercises);
+    await Promise.all([db.programs.clear(), db.sets.clear(), db.workouts.clear(), db.exercises.clear(), db.settings.clear()]);
     await db.exercises.bulkAdd(data.exercises);
     await db.workouts.bulkAdd(data.workouts);
     await db.sets.bulkAdd(data.sets);
+    await db.programs.bulkAdd(programs);
     const rows: SettingRow[] = Object.entries(data.settings).map(([key, value]) => ({ key, value }));
     rows.push(...keptGoals, { key: 'lastBackupAt', value: lastBackupAt });
     await db.settings.bulkAdd(rows);
@@ -471,4 +512,21 @@ export async function importBackup(data: BackupFile): Promise<void> {
       await db.foodEntries.bulkAdd(data.food.entries);
     }
   });
+}
+
+/** The current programs, pointed at the same-named exercises of `incoming` (whose ids may differ); unmatched ones are dropped. */
+async function remapPrograms(incoming: Exercise[]): Promise<Program[]> {
+  const [programs, current] = await Promise.all([db.programs.toArray(), db.exercises.toArray()]);
+  const newIds = new Map(incoming.map((e) => [e.name.toLowerCase(), e.id]));
+  const idMap = new Map(current.map((e) => [e.id, newIds.get(e.name.toLowerCase())]));
+  return programs.map((p) => ({
+    ...p,
+    days: p.days.map((d) => ({
+      ...d,
+      exercises: d.exercises.flatMap((e) => {
+        const exerciseId = idMap.get(e.exerciseId);
+        return exerciseId === undefined ? [] : [{ ...e, exerciseId }];
+      }),
+    })),
+  }));
 }

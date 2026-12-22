@@ -27,7 +27,7 @@ export interface Workout {
   /** Optional user-given name, e.g. "Push day". */
   name?: string;
   notes?: string;
-  /** Set when started from a program day (see lib/programs), e.g. 'full-body-3' / 'A'. */
+  /** Set when started from a program day (Program.id / ProgramDay.key). The program may since have been deleted. */
   programId?: string;
   programDay?: string;
 }
@@ -47,6 +47,29 @@ export interface WorkoutSet {
   /** Seconds. */
   duration?: number;
   notes?: string;
+  createdAt: number;
+}
+
+export interface ProgramExercise {
+  exerciseId: number;
+  sets: number;
+  /** Free-text rep target, e.g. "8–12" or "20 min"; empty for none. */
+  reps: string;
+}
+
+export interface ProgramDay {
+  /** Stable id within the program, so renaming or reordering days keeps their history. */
+  key: string;
+  name: string;
+  exercises: ProgramExercise[];
+}
+
+/** A user-made program: named days, each a list of exercises with targets. */
+export interface Program {
+  /** Generated string id (see newId in lib/programs), never reused. */
+  id: string;
+  name: string;
+  days: ProgramDay[];
   createdAt: number;
 }
 
@@ -102,6 +125,7 @@ export const db = new Dexie('workout-tracker') as Dexie & {
   foods: EntityTable<Food, 'id'>;
   foodSessions: EntityTable<FoodSession, 'id'>;
   foodEntries: EntityTable<FoodEntry, 'id'>;
+  programs: EntityTable<Program, 'id'>;
 };
 
 // Only indexed fields are listed. Bump the version and add a new stores() call for schema changes.
@@ -131,12 +155,12 @@ db.version(3)
     await addMissingDefaults(tx.table('exercises'));
   });
 
-// v4: new default exercises used by the built-in programs.
+// v4: new default exercises used by the (since removed) built-in programs.
 db.version(4)
   .stores({})
   .upgrade((tx) => addMissingDefaults(tx.table('exercises')));
 
-// v5: Machine Row for the full-body program.
+// v5: Machine Row for the (since removed) built-in full-body program.
 db.version(5)
   .stores({})
   .upgrade((tx) => addMissingDefaults(tx.table('exercises')));
@@ -145,6 +169,11 @@ db.version(5)
 db.version(6)
   .stores({ foods: '++id, &name', foodSessions: '++id, startedAt', foodEntries: '++id, sessionId, foodId' })
   .upgrade((tx) => addDefaultFoods(tx.table('foods')));
+
+// v7: user-made programs replace the built-in ones, so the followed-program setting goes away.
+db.version(7)
+  .stores({ programs: '&id' })
+  .upgrade((tx) => tx.table('settings').delete('programId'));
 
 db.on('populate', async (tx) => {
   await addMissingDefaults(tx.table('exercises'));
@@ -173,18 +202,6 @@ async function addMissingDefaults(table: Dexie.Table<Exercise, number>): Promise
   await table.bulkAdd(
     missing.map(([name, muscles, type]) => ({ name, muscles, type, archived: false, createdAt: now }) as Exercise),
   );
-}
-
-/** Finds an exercise by name (ignoring case), re-adding it from the defaults if the user deleted it. */
-export async function ensureDefaultExercise(name: string): Promise<Exercise | undefined> {
-  const lower = name.toLowerCase();
-  const found = await db.exercises.filter((e) => e.name.toLowerCase() === lower).first();
-  if (found) return found;
-  const def = DEFAULT_EXERCISES.find(([n]) => n.toLowerCase() === lower);
-  if (!def) return undefined;
-  const ex = { name: def[0], muscles: def[1], type: def[2], archived: false, createdAt: Date.now() } as Exercise;
-  ex.id = await db.exercises.add(ex);
-  return ex;
 }
 
 function defaultMuscles(name: string): Muscle[] | undefined {

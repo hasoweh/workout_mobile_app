@@ -8,8 +8,6 @@ export interface Settings {
   weightStep: number;
   /** Rest timer length after logging a strength set, in seconds; 0 turns it off. */
   restSeconds: number;
-  /** Program followed on the Program tab (see lib/programs), or null for none. */
-  programId: string | null;
   /** Daily calorie goal in kcal, or null for none. */
   kcalGoal: number | null;
   /** Daily protein goal in grams, or null for none. */
@@ -19,7 +17,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  units: 'kg', weightStep: 2.5, restSeconds: 90, programId: null, kcalGoal: null, proteinGoal: null, lastBackupAt: null,
+  units: 'kg', weightStep: 2.5, restSeconds: 90, kcalGoal: null, proteinGoal: null, lastBackupAt: null,
 };
 
 /** Remind the user to back up when the last export is older than this. */

@@ -2,9 +2,9 @@ import { MOVING_BORDER_BUTTON } from '../../components/moving-border';
 import { startRest, stopRest } from '../../components/rest-timer';
 import { workoutNameInput } from '../../components/workout-name';
 import { pickExercise } from '../../components/exercise-picker';
-import { db, type Exercise, type Workout, type WorkoutSet } from '../../db';
+import { db, type Exercise, type ProgramExercise, type Workout, type WorkoutSet } from '../../db';
 import { bestStrengthSet, lastSessionSets, sortSets } from '../../lib/analytics';
-import { formatTarget, workoutTargets, type ProgramExercise } from '../../lib/programs';
+import { formatTarget, workoutTargets } from '../../lib/programs';
 import { h } from '../../lib/dom';
 import { fmtNum, formatDate, formatDuration, formatTime, fromDisplayWeight, parseDuration, toDisplayWeight } from '../../lib/format';
 import type { Settings } from '../../lib/settings';
@@ -31,20 +31,21 @@ interface Ctx {
   workout: Workout;
   settings: Settings;
   exercises: Map<number, Exercise>;
-  /** Program targets by lowercase exercise name; empty for non-program workouts. */
-  targets: Map<string, ProgramExercise>;
+  /** Program targets by exercise id; empty for non-program workouts. */
+  targets: Map<number, ProgramExercise>;
   rerender: Rerender;
 }
 
 export async function buildActive(workout: Workout, settings: Settings, rerender: Rerender): Promise<HTMLElement> {
-  const [allExercises, rawSets] = await Promise.all([
+  const [allExercises, rawSets, targets] = await Promise.all([
     db.exercises.toArray(),
     db.sets.where('workoutId').equals(workout.id).toArray(),
+    workoutTargets(workout),
   ]);
   const sets = sortSets(rawSets);
   const exercises = new Map(allExercises.map((e) => [e.id, e]));
   const ids = await workoutExerciseIds(workout, sets);
-  const ctx: Ctx = { workout, settings, exercises, targets: workoutTargets(workout), rerender };
+  const ctx: Ctx = { workout, settings, exercises, targets, rerender };
 
   const histories = await Promise.all(ids.map(async (id) => {
     const key = `${workout.id}:${id}`;
@@ -104,7 +105,7 @@ function exerciseCard(ctx: Ctx, exerciseId: number, sets: WorkoutSet[], { last, 
   const historyText = !ex ? null
     : ex.type !== 'cardio' && best ? describeBestSet(best, ex, settings.units)
     : describeLastSession(last, ex, settings.units);
-  const target = ex ? ctx.targets.get(ex.name.toLowerCase()) : undefined;
+  const target = ctx.targets.get(exerciseId);
 
   const setList = sets.length
     ? h('ol', { class: 'log-sets' }, ...sets.map((s, i) => h('li', {},

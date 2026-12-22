@@ -1,99 +1,98 @@
+import { db, type Exercise, type Program, type ProgramDay } from '../db';
 import { h } from '../lib/dom';
-import { dayTitle, formatTarget, getProgram, nextDay, programHistory, PROGRAMS, startOfWeek, startProgramDay, type Program, type ProgramDay } from '../lib/programs';
-import { getSettings, setSetting } from '../lib/settings';
-import { go, openSheet, safe } from '../lib/ui';
+import { formatTarget, nextDay, programHistory, startOfWeek, startProgramDay } from '../lib/programs';
+import { go, safe, toast } from '../lib/ui';
 import { getActiveWorkout } from '../lib/workouts';
-import { refresh } from '../router';
+import { buildEditor } from './program/editor';
 import './program.css';
 
-/** Program tab: pick a program, see this week's days and start the next one. */
-export async function programView(root: HTMLElement, _params: string[]): Promise<void> {
+/**
+ * Programs tab: #/program → the user's programs; #/program/new → create one;
+ * #/program/<id> → its days, each startable as a workout; #/program/<id>/edit → edit or delete it.
+ */
+export async function programView(root: HTMLElement, [id, action]: string[]): Promise<void> {
   root.classList.add('program', 'stack');
   try {
-    const [settings, active] = await Promise.all([getSettings(), getActiveWorkout()]);
-    const program = getProgram(settings.programId);
-    root.replaceChildren(h('h1', {}, 'Program'), ...(program ? await buildFollowing(program, !!active) : buildPicker()));
+    if (id === 'new') { root.append(await buildEditor(null)); return; }
+    const program = id ? await db.programs.get(id) : undefined;
+    if (!program) root.append(...(await buildList()));
+    else if (action === 'edit') root.append(await buildEditor(program));
+    else root.append(...(await buildDetail(program)));
   } catch (err) {
     console.error(err);
-    root.replaceChildren(h('h1', {}, 'Program'), h('div', { class: 'card empty' }, h('p', {}, 'Could not load programs.')));
+    root.replaceChildren(h('h1', {}, 'Programs'), h('div', { class: 'card empty' }, h('p', {}, 'Could not load programs.')));
   }
 }
 
-const follow = (id: string | null) => safe(async () => {
-  await setSetting('programId', id);
-  refresh();
+const start = (program: Program, day: ProgramDay) => safe(async () => {
+  const skipped = await startProgramDay(program, day);
+  if (skipped) toast('Skipped archived or deleted exercises');
+  go('log');
 });
 
-function buildPicker(): Node[] {
+const activeBanner = () =>
+  h('a', { class: 'banner program-banner', href: '#/log' }, 'Workout in progress — tap to resume it before starting another');
+
+async function buildList(): Promise<Node[]> {
+  const [programs, active] = await Promise.all([db.programs.toArray(), getActiveWorkout()]);
+  programs.sort((a, b) => a.createdAt - b.createdAt);
+  const cards = await Promise.all(programs.map(async (p) => programCard(p, nextDay(p, await programHistory(p.id)), !!active)));
   return [
-    h('p', { class: 'muted program-intro' }, 'Pick a program to follow. Each day starts a workout with its exercises already added.'),
-    ...PROGRAMS.map((p) => h('section', { class: 'card stack program-pick' },
-      h('h2', {}, p.name),
-      h('p', { class: 'muted small' }, p.description),
-      h('ul', { class: 'small program-pick-days' }, ...p.days.map((d) =>
-        h('li', {}, h('strong', {}, `Day ${d.key}: `), d.exercises.map((e) => e.label ?? e.name).join(', ')))),
-      h('button', { type: 'button', class: 'btn-go btn-block btn-lg', onclick: follow(p.id) }, 'Follow this program'),
-    )),
+    h('h1', {}, 'Programs'),
+    ...(active && cards.length ? [activeBanner()] : []),
+    ...(cards.length ? cards : [h('p', { class: 'empty' }, 'No programs yet. Create one with your own days and exercises, then start a workout from it.')]),
+    h('button', {
+      type: 'button', class: `${cards.length ? 'btn-secondary' : ''} btn-block btn-lg`, onclick: () => go('program', 'new'),
+    }, '+ New program'),
   ];
 }
 
-async function buildFollowing(program: Program, hasActive: boolean): Promise<Node[]> {
-  const history = await programHistory(program.id);
+function programCard(program: Program, next: ProgramDay, hasActive: boolean): HTMLElement {
+  return h('section', { class: 'card stack' },
+    h('a', { class: 'program-card-link spread', href: `#/program/${program.id}` },
+      h('div', { class: 'program-card-text' },
+        h('h2', {}, program.name),
+        h('p', { class: 'muted small' }, program.days.map((d) => d.name).join(' · '))),
+      h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+    h('button', {
+      type: 'button', class: 'btn-go btn-block btn-lg', disabled: hasActive || next.exercises.length === 0, onclick: start(program, next),
+    }, `Start ${next.name}`),
+  );
+}
+
+async function buildDetail(program: Program): Promise<Node[]> {
+  const [history, active, exercises] = await Promise.all([programHistory(program.id), getActiveWorkout(), db.exercises.toArray()]);
+  const byId = new Map(exercises.map((e) => [e.id, e]));
   const next = nextDay(program, history);
   const weekStart = startOfWeek();
   const doneThisWeek = new Set(history.filter((w) => w.startedAt >= weekStart).map((w) => w.programDay));
   const doneCount = program.days.filter((d) => doneThisWeek.has(d.key)).length;
 
-  const start = (day: ProgramDay) => safe(async () => {
-    await startProgramDay(program, day);
-    go('log');
-  });
-
   return [
-    h('section', { class: 'card stack program-head' },
-      h('div', { class: 'spread' },
-        h('h2', {}, program.name),
-        h('button', { type: 'button', class: 'btn-ghost', onclick: () => changeProgram(program) }, 'Change')),
-      h('div', { class: 'program-week' },
-        h('span', { class: 'muted small' }, `This week: ${doneCount} of ${program.days.length}`),
-        h('div', { class: 'program-week-days' }, ...program.days.map((d) =>
-          h('span', { class: `program-week-day${doneThisWeek.has(d.key) ? ' done' : ''}${d === next ? ' next' : ''}` },
-            doneThisWeek.has(d.key) ? `${d.key} ✓` : d.key)))),
-    ),
-    hasActive
-      ? h('a', { class: 'banner program-banner', href: '#/log' }, 'Workout in progress — tap to resume it before starting another')
-      : null,
-    ...program.days.map((d) => dayCard(program, d, d === next, doneThisWeek.has(d.key), hasActive, start(d))),
-  ].filter((n): n is HTMLElement => n !== null);
+    h('a', { class: 'program-back', href: '#/program' }, '← Programs'),
+    h('div', { class: 'spread' },
+      h('h1', {}, program.name),
+      h('button', { type: 'button', class: 'btn-ghost', onclick: () => go('program', program.id, 'edit') }, 'Edit')),
+    h('p', { class: 'muted small' }, `This week: ${doneCount} of ${program.days.length} day${program.days.length === 1 ? '' : 's'} done`),
+    ...(active ? [activeBanner()] : []),
+    ...program.days.map((d) => dayCard(program, d, byId, d === next, doneThisWeek.has(d.key), !!active)),
+  ];
 }
 
-function dayCard(program: Program, day: ProgramDay, isNext: boolean, done: boolean, hasActive: boolean, onStart: () => void): HTMLElement {
+function dayCard(program: Program, day: ProgramDay, byId: Map<number, Exercise>, isNext: boolean, done: boolean, hasActive: boolean): HTMLElement {
+  const count = day.exercises.length;
   return h('details', { class: `card program-day${isNext ? ' next' : ''}`, open: isNext },
     h('summary', { class: 'program-day-summary' },
-      h('span', { class: 'program-day-title' }, `Day ${day.key}`),
+      h('span', { class: 'program-day-title' }, day.name),
       isNext ? h('span', { class: 'program-badge' }, 'Up next') : null,
       done ? h('span', { class: 'program-badge done' }, 'Done this week') : null,
-      h('span', { class: 'muted small program-day-count' }, `${day.exercises.length} exercises`)),
+      h('span', { class: 'muted small program-day-count' }, `${count} exercise${count === 1 ? '' : 's'}`)),
     h('ol', { class: 'list program-ex-list' }, ...day.exercises.map((e) =>
       h('li', { class: 'spread program-ex' },
-        h('span', { class: 'program-ex-name' }, e.label ?? e.name),
+        h('span', { class: 'program-ex-name' }, byId.get(e.exerciseId)?.name ?? 'Unknown exercise'),
         h('span', { class: 'muted small program-ex-target' }, formatTarget(e))))),
     h('button', {
-      type: 'button', class: `${isNext ? 'btn-go' : 'btn-secondary'} btn-block btn-lg`, disabled: hasActive, onclick: onStart,
-      'aria-label': `Start ${dayTitle(program, day)}`,
-    }, `Start Day ${day.key}`),
-  );
-}
-
-function changeProgram(current: Program): void {
-  const pick = (id: string | null) => () => { close(); follow(id)(); };
-  const close = openSheet(
-    h('div', { class: 'stack' },
-      ...PROGRAMS.map((p) => h('button', {
-        type: 'button', class: `${p.id === current.id ? 'btn-go' : 'btn-secondary'} btn-block`, onclick: pick(p.id),
-      }, p.name)),
-      h('button', { type: 'button', class: 'btn-ghost btn-block', onclick: pick(null) }, 'Stop following a program'),
-    ),
-    { title: 'Program' },
+      type: 'button', class: `${isNext ? 'btn-go' : 'btn-secondary'} btn-block btn-lg`, disabled: hasActive || count === 0, onclick: start(program, day),
+    }, `Start ${day.name}`),
   );
 }
