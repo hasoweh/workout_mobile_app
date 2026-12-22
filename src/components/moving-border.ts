@@ -1,7 +1,7 @@
 import { h } from '../lib/dom';
 import './moving-border.css';
 
-/** Class that gives a <button> the moving border; picks the green fill for .btn-go. */
+/** Class that gives a <button> the moving border; picks the sage fill for .btn-go. */
 export const MOVING_BORDER_BUTTON = 'mb-btn';
 
 export interface MovingBorderOptions {

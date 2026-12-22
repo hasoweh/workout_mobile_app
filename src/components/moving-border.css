@@ -65,7 +65,7 @@ button.mb-btn {
     var(--mb-gradient) border-box,
     linear-gradient(color-mix(in srgb, var(--mb-fill) 65%, var(--mb-color)), color-mix(in srgb, var(--mb-fill) 65%, var(--mb-color))) border-box;
 }
-.mb-btn.btn-go { --mb-fill: var(--accent); --mb-color: #fde68a; }
+.mb-btn.btn-go { --mb-fill: var(--go); --mb-color: #e6eddf; }
 
 @keyframes mb-spin {
   to { --mb-angle: 360deg; }

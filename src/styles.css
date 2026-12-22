@@ -1,7 +1,7 @@
 /*
  * Theme follows what Strong, Hevy, JEFIT and Fitbod share: a near-black dark mode with lighter raised
  * cards (light mode mirrors it), one saturated blue for primary actions, green only for "done" states
- * (logged sets, Start/Finish), filled inputs, big tabular numbers and small uppercase section labels.
+ * (logged sets), soft sage for Start/Finish, filled inputs, big tabular numbers and small uppercase section labels.
  */
 :root {
   --bg: #f2f3f5;
@@ -10,6 +10,9 @@
   --text: #111317;
   --muted: #6b7280;
   --accent: #16a34a;
+  /* Start/Finish buttons: soft sage with dark text, same in both modes */
+  --go: #a9bda0;
+  --on-go: #1d2b20;
   --blue: #2f6fed;
   --on-blue: #ffffff;
   --link: #2f6fed;
@@ -65,7 +68,7 @@ button {
   padding: 0 16px;
   border: 0;
   border-radius: 12px;
-  /* Default (primary) buttons are solid blue; green is reserved for .btn-go (start/finish). */
+  /* Default (primary) buttons are solid blue; sage is reserved for .btn-go (start/finish). */
   background: var(--blue);
   color: var(--on-blue);
   font: inherit;
@@ -123,7 +126,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; }
 button:active:not(:disabled) { transform: scale(0.98); }
-.btn-go { background: var(--accent); color: #fff; }
+.btn-go { background: var(--go); color: var(--on-go); }
 .btn-secondary { background: var(--surface-2); color: var(--text); }
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-ghost { background: transparent; color: var(--link); }
