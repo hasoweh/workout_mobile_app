@@ -30,7 +30,7 @@
 .program-day-count { margin-left: auto; }
 .program-badge {
   padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
-  background: var(--accent); color: #fff;
+  background: var(--accent); color: var(--on-accent);
 }
 .program-badge.done { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
 .program-ex-list { margin-bottom: 12px; }

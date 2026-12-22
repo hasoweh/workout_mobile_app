@@ -62,6 +62,7 @@ export async function buildActive(workout: Workout, settings: Settings, rerender
     exerciseCard(ctx, id, sets.filter((s) => s.exerciseId === id), histories[i], i, ids));
 
   return h('div', { class: 'log-active' },
+    topBar(ctx, sets.length, ids),
     header(workout),
     cards.length
       ? h('div', { class: 'stack' }, ...cards)
@@ -71,11 +72,12 @@ export async function buildActive(workout: Workout, settings: Settings, rerender
       onclick: safe(() => addExercise(ctx, ids)),
     }, '+ Add exercise'),
     h('a', { class: 'history-link log-past', href: '#/log/history' }, 'View past workouts ›'),
-    finishBar(ctx, sets.length, ids),
+    discardButton(ctx),
   );
 }
 
-function header(workout: Workout): HTMLElement {
+/** Ticking elapsed time since the workout started. */
+function elapsedTimer(workout: Workout): HTMLElement {
   const elapsed = () => formatDuration((Date.now() - workout.startedAt) / 1000);
   const timer = h('span', { class: 'log-timer', 'aria-label': 'Elapsed time' }, elapsed());
   // Tick every second; stop once this element has been replaced (or never got attached).
@@ -89,12 +91,13 @@ function header(workout: Workout): HTMLElement {
     seen = true;
     timer.textContent = elapsed();
   }, 1000);
+  return timer;
+}
 
+function header(workout: Workout): HTMLElement {
   return h('header', { class: 'log-header' },
-    h('div', { class: 'grow' },
-      workoutNameInput(workout, { placeholder: 'Name this workout' }),
-      h('div', { class: 'muted small' }, `Started ${formatDate(workout.startedAt)}, ${formatTime(workout.startedAt)}`)),
-    timer,
+    workoutNameInput(workout, { placeholder: 'Name this workout' }),
+    h('div', { class: 'muted small' }, `Started ${formatDate(workout.startedAt)}, ${formatTime(workout.startedAt)}`),
   );
 }
 
@@ -335,7 +338,7 @@ function cardMenu(ctx: Ctx, exerciseId: number, ex: Exercise | undefined, setCou
   );
 }
 
-function finishBar(ctx: Ctx, setCount: number, ids: number[]): HTMLElement {
+function discardButton(ctx: Ctx): HTMLElement {
   const discard = safe(async () => {
     if (!(await confirmDialog('Discard this workout and all its sets? This cannot be undone.', { confirmLabel: 'Discard', danger: true }))) return;
     await deleteWorkout(ctx.workout.id);
@@ -343,7 +346,11 @@ function finishBar(ctx: Ctx, setCount: number, ids: number[]): HTMLElement {
     toast('Workout discarded');
     await ctx.rerender();
   });
+  return h('button', { type: 'button', class: 'btn-ghost log-discard', onclick: discard }, 'Discard workout');
+}
 
+/** Elapsed time and Finish button; sticks to the top of the screen while scrolling. */
+function topBar(ctx: Ctx, setCount: number, ids: number[]): HTMLElement {
   const finish = safe(async () => {
     if (setCount === 0) {
       if (await confirmDialog('No sets logged yet. Discard this workout?', { confirmLabel: 'Discard', danger: true })) {
@@ -365,10 +372,8 @@ function finishBar(ctx: Ctx, setCount: number, ids: number[]): HTMLElement {
     await showSummary(ctx.workout.id, ctx.settings, names);
   });
 
-  return h('div', { class: 'log-finish-bar' },
-    h('div', { class: 'log-finish-inner' },
-      h('button', { type: 'button', class: 'btn-secondary log-discard', onclick: discard }, 'Discard'),
-      h('button', { type: 'button', class: `btn-go grow btn-lg ${MOVING_BORDER_BUTTON}`, onclick: finish }, 'Finish workout'),
-    ),
+  return h('div', { class: 'log-top-bar' },
+    elapsedTimer(ctx.workout),
+    h('button', { type: 'button', class: `btn-go log-finish ${MOVING_BORDER_BUTTON}`, 'aria-label': 'Finish workout', onclick: finish }, 'Finish'),
   );
 }

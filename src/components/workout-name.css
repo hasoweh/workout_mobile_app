@@ -6,4 +6,4 @@
 }
 .workout-name::placeholder { color: var(--muted); font-weight: 600; }
 .workout-name:hover { border-color: var(--border); }
-.workout-name:focus { outline: none; border-style: solid; border-color: var(--blue); background: var(--surface); }
+.workout-name:focus { outline: none; border-style: solid; border-color: var(--link); background: var(--surface); }

@@ -1,7 +1,7 @@
 /*
  * Theme follows what Strong, Hevy, JEFIT and Fitbod share: a near-black dark mode with lighter raised
- * cards (light mode mirrors it), one saturated blue for primary actions, green only for "done" states
- * (logged sets, Start/Finish), filled inputs, big tabular numbers and small uppercase section labels.
+ * cards (light mode mirrors it), one soft dusty blue for primary actions, muted green only for "done" states
+ * (logged sets), soft sage for Start/Finish, filled inputs, big tabular numbers and small uppercase section labels.
  */
 :root {
   --bg: #f2f3f5;
@@ -9,10 +9,15 @@
   --surface-2: #eceef1;
   --text: #111317;
   --muted: #6b7280;
-  --accent: #16a34a;
-  --blue: #2f6fed;
-  --on-blue: #ffffff;
-  --link: #2f6fed;
+  /* Muted sage and dusty blue. --blue is a fill (dark text on it); use --link for blue text and outlines. */
+  --accent: #53774f;
+  --on-accent: #ffffff;
+  /* Start/Finish buttons: soft sage with dark text, same in both modes */
+  --go: #a9bda0;
+  --on-go: #1d2b20;
+  --blue: #96b1ce;
+  --on-blue: #17222f;
+  --link: #446992;
   --danger: #dc2626;
   --border: #e3e5e9;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.08);
@@ -28,10 +33,11 @@
     --surface-2: #23272e;
     --text: #f2f4f7;
     --muted: #8d949e;
-    --accent: #34c759;
-    --blue: #3d82f6;
-    --on-blue: #ffffff;
-    --link: #6aa2ff;
+    --accent: #9dbb95;
+    --on-accent: #1d2b20;
+    --blue: #8fabc9;
+    --on-blue: #17222f;
+    --link: #a3bddb;
     --danger: #f2554f;
     --border: #262a31;
     --shadow: none;
@@ -65,7 +71,7 @@ button {
   padding: 0 16px;
   border: 0;
   border-radius: 12px;
-  /* Default (primary) buttons are solid blue; green is reserved for .btn-go (start/finish). */
+  /* Default (primary) buttons are dusty blue; sage is reserved for .btn-go (start/finish). */
   background: var(--blue);
   color: var(--on-blue);
   font: inherit;
@@ -82,7 +88,7 @@ input, select {
   color: var(--text);
   font: inherit;
 }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--link); }
 
 .tabbar {
   position: fixed;
@@ -116,14 +122,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 
-.tabbar a.active { color: var(--blue); }
+.tabbar a.active { color: var(--link); }
 
 /* ---- Shared components (used across views; view-specific styles live next to each view) ---- */
 
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; }
 button:active:not(:disabled) { transform: scale(0.98); }
-.btn-go { background: var(--accent); color: #fff; }
+.btn-go { background: var(--go); color: var(--on-go); }
 .btn-secondary { background: var(--surface-2); color: var(--text); }
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-ghost { background: transparent; color: var(--link); }
@@ -188,6 +194,3 @@ label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom:
   z-index: 200; padding: 12px 20px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 600;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
 }
-
-/* Keep toasts clear of the Log tab's fixed finish bar. */
-body:has(.log-finish-bar) .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }

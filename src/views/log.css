@@ -8,18 +8,28 @@
   letter-spacing: 0.06em; color: var(--muted);
 }
 
-/* Active workout; extra bottom room for the fixed finish bar */
-.log-active { display: flex; flex-direction: column; gap: 12px; padding-bottom: 76px; }
-.log-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 4px; }
-.log-header h1 { margin: 8px 0 2px; }
+/* Active workout */
+.log-active { display: flex; flex-direction: column; gap: 12px; }
+/* Elapsed time + Finish, stuck to the top while scrolling. Negative margins cancel #app's 16px padding. */
+.log-top-bar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin: -16px -16px 0; padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+  background: var(--bg); border-bottom: 1px solid var(--border);
+}
+.log-finish { min-height: 44px; }
+/* Keep focused fields from scrolling underneath the top bar. */
+html:has(.log-top-bar) { scroll-padding-top: calc(68px + env(safe-area-inset-top)); }
+.log-header { margin-bottom: 4px; }
 .log-timer {
   font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums;
-  color: var(--blue); line-height: 1;
+  color: var(--link); line-height: 1;
 }
 .log-empty { padding: 32px 16px; }
 /* "+ Add exercise": tinted primary, like Hevy/Strong */
 .log-add { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--link); }
 .log-past { align-self: center; }
+.log-discard { align-self: center; color: var(--danger); }
 
 .log-card { display: flex; flex-direction: column; gap: 12px; }
 .log-card-head { align-items: flex-start; }
@@ -37,7 +47,7 @@
 }
 .log-set-num {
   flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
-  background: var(--accent); color: #fff; font-size: 0.85rem; font-weight: 800;
+  background: var(--accent); color: var(--on-accent); font-size: 0.85rem; font-weight: 800;
 }
 .log-set-val { font-variant-numeric: tabular-nums; }
 .log-set-notes {
@@ -68,14 +78,6 @@
 .log-num::placeholder { font-size: 1rem; font-weight: 400; color: var(--muted); }
 .log-submit { min-height: 56px; font-size: 1.1rem; font-weight: 700; }
 
-/* Fixed finish bar above the tab bar (60px + safe area) */
-.log-finish-bar {
-  position: fixed; left: 0; right: 0; z-index: 10;
-  bottom: calc(60px + env(safe-area-inset-bottom));
-  background: var(--bg); border-top: 1px solid var(--border);
-}
-.log-finish-inner { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; padding: 8px 16px; }
-.log-discard { color: var(--danger); }
 
 /* Sheets */
 .log-sheet-sub { margin: -8px 0 0; }
