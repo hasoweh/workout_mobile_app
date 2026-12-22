@@ -9,12 +9,14 @@
   font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
 }
 .food-total-value { font-size: 2.75rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.food-total-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; }
+.food-total-protein { font-size: 1.75rem; }
 .food-total-unit { font-size: 1.1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 
 .food-chip-new { background: transparent; border-color: var(--border); color: var(--link); }
 
 .food-entry { display: flex; align-items: center; gap: 8px; }
-.food-entry-kcal { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.food-entry-kcal { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 
 .food-preview { font-size: 1.75rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .food-per-row { align-items: flex-end; }

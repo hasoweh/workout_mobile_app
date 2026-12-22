@@ -1,6 +1,6 @@
 import { db, type Food, type FoodUnit } from '../db';
 import { h } from '../lib/dom';
-import { caloriesFor, closeSession, getOpenSession, logFood, pastSessions, sessionEntries, totalKcal } from '../lib/food';
+import { caloriesFor, closeSession, getOpenSession, logFood, pastSessions, proteinFor, sessionEntries, totalKcal, totalProtein } from '../lib/food';
 import { fmtNum, formatDate, formatTime } from '../lib/format';
 import { confirmDialog, openSheet, safe, toast } from '../lib/ui';
 import './food.css';
@@ -18,15 +18,18 @@ async function rerender(root: HTMLElement): Promise<void> {
 }
 
 const kcalText = (n: number) => `${Math.round(n).toLocaleString()} kcal`;
+const proteinText = (n: number) => `${fmtNum(n, 1)} g protein`;
 
 async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
   const [foods, session, past] = await Promise.all([db.foods.orderBy('name').toArray(), getOpenSession(), pastSessions(7)]);
   const entries = session ? await sessionEntries(session.id) : [];
   const total = totalKcal(entries);
+  const protein = totalProtein(entries);
+  const noProtein = entries.filter((e) => e.protein === undefined).length;
 
   const newCounter = safe(async () => {
     if (entries.length > 0) {
-      const ok = await confirmDialog(`Start a new counter? The current total (${kcalText(total)}) is kept under Previous counters.`, {
+      const ok = await confirmDialog(`Start a new counter? The current total (${kcalText(total)}, ${proteinText(protein)}) is kept under Previous counters.`, {
         confirmLabel: 'Start new counter',
       });
       if (!ok) return;
@@ -43,7 +46,13 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
 
   const totalCard = h('section', { class: 'card food-total' },
     h('div', { class: 'food-total-label' }, 'Total'),
-    h('div', { class: 'food-total-value' }, Math.round(total).toLocaleString(), h('span', { class: 'food-total-unit' }, ' kcal')),
+    h('div', { class: 'food-total-values' },
+      h('div', { class: 'food-total-value' }, Math.round(total).toLocaleString(), h('span', { class: 'food-total-unit' }, ' kcal')),
+      h('div', { class: 'food-total-value food-total-protein' }, fmtNum(protein, 1), h('span', { class: 'food-total-unit' }, ' g protein')),
+    ),
+    noProtein
+      ? h('div', { class: 'muted small' }, `${noProtein} item${noProtein === 1 ? ' has' : 's have'} no protein value and ${noProtein === 1 ? 'is' : 'are'} not in the protein total.`)
+      : null,
     h('div', { class: 'muted small' },
       session && entries.length
         ? `Since ${formatDate(session.startedAt)}, ${formatTime(session.startedAt)} · ${entries.length} item${entries.length === 1 ? '' : 's'}`
@@ -63,7 +72,10 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
             h('div', {}, e.name),
             h('div', { class: 'muted small' }, `${fmtNum(e.amount)} ${e.unit} · ${formatTime(e.createdAt)}`),
           ),
-          h('strong', { class: 'food-entry-kcal' }, kcalText(e.kcal)),
+          h('div', { class: 'food-entry-kcal' },
+            h('strong', {}, kcalText(e.kcal)),
+            h('div', { class: 'muted small' }, e.protein === undefined ? '— protein' : proteinText(e.protein)),
+          ),
           h('button', { class: 'btn-icon', 'aria-label': `Remove ${e.name}`, onclick: removeEntry(e.id) }, '✕'),
         )))
     : h('p', { class: 'muted' }, 'Tap a food above to add what you ate.');
@@ -80,20 +92,27 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
     past.length
       ? h('section', { class: 'card stack' },
           h('h2', { class: 'food-h2' }, 'Previous counters'),
-          h('ul', { class: 'list' }, ...past.map(({ session: s, kcal, count }) =>
+          h('ul', { class: 'list' }, ...past.map(({ session: s, kcal, protein: p, count }) =>
             h('li', { class: 'spread' },
               h('div', {},
                 h('div', {}, formatDate(s.startedAt)),
                 h('div', { class: 'muted small' }, `${count} item${count === 1 ? '' : 's'}`),
               ),
-              h('strong', {}, kcalText(kcal)),
+              h('div', { class: 'food-entry-kcal' },
+                h('strong', {}, kcalText(kcal)),
+                h('div', { class: 'muted small' }, proteinText(p)),
+              ),
             ))),
         )
       : null,
   );
 }
 
-/** Asks how much of `food` was eaten, previews the calories and logs it. */
+/** "350 kcal · 7 g protein per 100 g" */
+const perText = (food: Food) =>
+  `${fmtNum(food.kcal)} kcal${food.protein === undefined ? '' : ` · ${fmtNum(food.protein)} g protein`} per ${fmtNum(food.per)} ${food.unit}`;
+
+/** Asks how much of `food` was eaten, previews the calories and protein and logs it. */
 function openAmountSheet(food: Food, rerender: () => Promise<void>): void {
   const amount = h('input', {
     type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: String(food.per), id: 'food-amount',
@@ -108,7 +127,8 @@ function openAmountSheet(food: Food, rerender: () => Promise<void>): void {
   };
   const update = () => {
     const n = parsed();
-    preview.textContent = n === null ? '—' : kcalText(caloriesFor(food, n));
+    const p = n === null ? undefined : proteinFor(food, n);
+    preview.textContent = n === null ? '—' : kcalText(caloriesFor(food, n)) + (p === undefined ? '' : ` · ${fmtNum(p, 1)} g`);
     addBtn.disabled = n === null;
   };
 
@@ -118,7 +138,8 @@ function openAmountSheet(food: Food, rerender: () => Promise<void>): void {
     addBtn.disabled = true;
     await logFood(food, n);
     close();
-    toast(`Added ${food.name}: ${kcalText(caloriesFor(food, n))}`);
+    const p = proteinFor(food, n);
+    toast(`Added ${food.name}: ${kcalText(caloriesFor(food, n))}${p === undefined ? '' : `, ${fmtNum(p, 1)} g protein`}`);
     await rerender();
   });
   addBtn.addEventListener('click', add);
@@ -129,7 +150,7 @@ function openAmountSheet(food: Food, rerender: () => Promise<void>): void {
 
   const close = openSheet(
     h('div', { class: 'stack' },
-      h('p', { class: 'muted' }, `${fmtNum(food.kcal)} kcal per ${fmtNum(food.per)} ${food.unit}`),
+      h('p', { class: 'muted' }, perText(food)),
       h('div', {}, h('label', { for: 'food-amount' }, `Amount (${food.unit})`), amount),
       quick,
       preview,
@@ -148,6 +169,10 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
   let unit: FoodUnit = food?.unit ?? 'g';
   const name = h('input', { type: 'text', value: food?.name ?? '', maxlength: 60, autocomplete: 'off', id: 'food-name' });
   const kcal = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: food ? String(food.kcal) : '', id: 'food-kcal' });
+  const protein = h('input', {
+    type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: food?.protein === undefined ? '' : String(food.protein),
+    placeholder: 'Optional', id: 'food-protein',
+  });
   const per = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: String(food?.per ?? 100), id: 'food-per' });
   const error = h('p', { class: 'food-error', hidden: true });
   const showError = (msg: string) => { error.textContent = msg; error.hidden = false; };
@@ -166,14 +191,17 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
     const trimmed = name.value.trim().replace(/\s+/g, ' ');
     const k = num(kcal);
     const p = num(per);
+    const pr = num(protein);
     if (!trimmed) return showError('Enter a name.');
     if (k === null || k < 0) return showError('Enter the calories.');
+    if (protein.value.trim() !== '' && (pr === null || pr < 0)) return showError('Protein must be a number, or leave it empty.');
     if (p === null || p <= 0) return showError('Enter the amount the calories are for, e.g. 100.');
     const clash = (await db.foods.toArray()).find((f) => f.id !== food?.id && f.name.toLowerCase() === trimmed.toLowerCase());
     if (clash) return showError(`"${clash.name}" already exists.`);
     try {
-      if (food) await db.foods.update(food.id, { name: trimmed, kcal: k, per: p, unit });
-      else await db.foods.add({ name: trimmed, kcal: k, per: p, unit, createdAt: Date.now() } as Food);
+      // Clearing the protein field removes the value (Dexie deletes a key updated to undefined).
+      if (food) await db.foods.update(food.id, { name: trimmed, kcal: k, protein: pr ?? undefined, per: p, unit });
+      else await db.foods.add({ name: trimmed, kcal: k, ...(pr === null ? {} : { protein: pr }), per: p, unit, createdAt: Date.now() } as Food);
     } catch (err) {
       return showError(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -184,7 +212,7 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
 
   const remove = safe(async () => {
     if (!food) return;
-    if (!(await confirmDialog(`Delete "${food.name}" from your foods? Already logged entries keep their calories.`, { confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog(`Delete "${food.name}" from your foods? Already logged entries keep their calories and protein.`, { confirmLabel: 'Delete', danger: true }))) return;
     await db.foods.delete(food.id);
     close();
     toast('Food deleted');
@@ -196,9 +224,13 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
       h('div', {}, h('label', { for: 'food-name' }, 'Name'), name),
       h('div', { class: 'row food-per-row' },
         h('div', { class: 'grow' }, h('label', { for: 'food-kcal' }, 'Calories (kcal)'), kcal),
-        h('div', { class: 'grow' }, h('label', { for: 'food-per' }, 'Per'), per),
+        h('div', { class: 'grow' }, h('label', { for: 'food-protein' }, 'Protein (g)'), protein),
       ),
-      h('div', {}, h('label', {}, 'Unit'), unitRow),
+      h('div', { class: 'row food-per-row' },
+        h('div', { class: 'grow' }, h('label', { for: 'food-per' }, 'Per amount'), per),
+        h('div', {}, h('label', {}, 'Unit'), unitRow),
+      ),
+      h('p', { class: 'muted small' }, 'Calories and protein are for this amount, e.g. per 100 g. Protein is optional.'),
       error,
       h('button', { class: 'btn-block btn-lg', onclick: () => void save() }, food ? 'Save' : 'Add food'),
       food ? h('button', { class: 'btn-danger btn-block', onclick: remove }, 'Delete food') : null,

@@ -58,11 +58,13 @@ export interface SettingRow {
 
 export type FoodUnit = 'g' | 'ml';
 
-/** A food in the calorie lookup: `kcal` calories per `per` grams (or ml). */
+/** A food in the calorie lookup: `kcal` calories (and optionally `protein` grams) per `per` grams (or ml). */
 export interface Food {
   id: number;
   name: string;
   kcal: number;
+  /** Grams of protein per `per`. Unset when not known. */
+  protein?: number;
   per: number;
   unit: FoodUnit;
   createdAt: number;
@@ -87,6 +89,8 @@ export interface FoodEntry {
   amount: number;
   unit: FoodUnit;
   kcal: number;
+  /** Grams of protein; unset when the food had no protein value when logged. */
+  protein?: number;
   createdAt: number;
 }
 
