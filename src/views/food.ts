@@ -2,6 +2,7 @@ import { db, type Food, type FoodUnit } from '../db';
 import { h } from '../lib/dom';
 import { caloriesFor, closeSession, getOpenSession, logFood, pastSessions, proteinFor, sessionEntries, totalKcal, totalProtein } from '../lib/food';
 import { fmtNum, formatDate, formatTime } from '../lib/format';
+import { getSettings, setSetting, type Settings } from '../lib/settings';
 import { confirmDialog, openSheet, safe, toast } from '../lib/ui';
 import './food.css';
 
@@ -21,7 +22,8 @@ const kcalText = (n: number) => `${Math.round(n).toLocaleString()} kcal`;
 const proteinText = (n: number) => `${fmtNum(n, 1)} g protein`;
 
 async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
-  const [foods, session, past] = await Promise.all([db.foods.orderBy('name').toArray(), getOpenSession(), pastSessions(7)]);
+  const [foods, session, past, settings] = await Promise.all([db.foods.orderBy('name').toArray(), getOpenSession(), pastSessions(7), getSettings()]);
+  const { kcalGoal, proteinGoal } = settings;
   const entries = session ? await sessionEntries(session.id) : [];
   const total = totalKcal(entries);
   const protein = totalProtein(entries);
@@ -45,10 +47,14 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
   });
 
   const totalCard = h('section', { class: 'card food-total' },
-    h('div', { class: 'food-total-label' }, 'Total'),
+    h('div', { class: 'spread' },
+      h('div', { class: 'food-total-label' }, 'Total'),
+      h('button', { class: 'btn-ghost food-goals-btn', onclick: () => openGoalsSheet(settings, rerender) },
+        kcalGoal === null && proteinGoal === null ? 'Set goals' : 'Edit goals'),
+    ),
     h('div', { class: 'food-total-values' },
-      h('div', { class: 'food-total-value' }, Math.round(total).toLocaleString(), h('span', { class: 'food-total-unit' }, ' kcal')),
-      h('div', { class: 'food-total-value food-total-protein' }, fmtNum(protein, 1), h('span', { class: 'food-total-unit' }, ' g protein')),
+      totalStat('Calories', Math.round(total), kcalGoal, 'kcal'),
+      totalStat('Protein', protein, proteinGoal, 'g protein', 'food-total-protein'),
     ),
     noProtein
       ? h('div', { class: 'muted small' }, `${noProtein} item${noProtein === 1 ? ' has' : 's have'} no protein value and ${noProtein === 1 ? 'is' : 'are'} not in the protein total.`)
@@ -106,6 +112,67 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
         )
       : null,
   );
+}
+
+/** A running total; with a goal it reads "1,250 / 2,200 kcal" and has a thin progress bar under it. */
+function totalStat(label: string, value: number, goal: number | null, unit: string, cls = ''): HTMLElement {
+  const text = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const number = h('div', { class: `food-total-value ${cls}` },
+    text(value), h('span', { class: 'food-total-unit' }, goal === null ? ` ${unit}` : ` / ${text(goal)} ${unit}`));
+  if (goal === null) return number;
+  const pct = Math.min(100, (value / goal) * 100);
+  return h('div', { class: 'food-goal' },
+    number,
+    h('div', {
+      class: 'food-goal-bar', role: 'progressbar', 'aria-label': `${label} goal`,
+      'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(pct), 'aria-valuetext': `${text(value)} of ${text(goal)} ${unit}`,
+    }, h('div', { style: `width: ${pct}%` })),
+  );
+}
+
+/** Sets the daily calorie and protein goals; an empty field means no goal. */
+function openGoalsSheet({ kcalGoal, proteinGoal }: Settings, rerender: () => Promise<void>): void {
+  const field = (id: string, value: number | null) => h('input', {
+    type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: value === null ? '' : String(value), placeholder: 'No goal', id,
+    onkeydown: (e: Event) => { if ((e as KeyboardEvent).key === 'Enter') save(); },
+  });
+  const kcal = field('goal-kcal', kcalGoal);
+  const protein = field('goal-protein', proteinGoal);
+  const error = h('p', { class: 'food-error', hidden: true }, 'Goals must be above 0. Leave a field empty for no goal.');
+
+  /** null when empty, undefined when invalid. */
+  const parse = (input: HTMLInputElement): number | null | undefined => {
+    // A number input reports unparseable text as '', so check validity too.
+    if (input.validity.badInput) return undefined;
+    if (input.value.trim() === '') return null;
+    const n = Number(input.value);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  const save = safe(async () => {
+    const k = parse(kcal);
+    const p = parse(protein);
+    if (k === undefined || p === undefined) { error.hidden = false; return; }
+    await db.transaction('rw', db.settings, async () => {
+      await setSetting('kcalGoal', k);
+      await setSetting('proteinGoal', p);
+    });
+    close();
+    toast('Goals saved');
+    await rerender();
+  });
+
+  const close = openSheet(
+    h('div', { class: 'stack' },
+      h('div', { class: 'row' },
+        h('div', { class: 'grow' }, h('label', { for: 'goal-kcal' }, 'Calories (kcal)'), kcal),
+        h('div', { class: 'grow' }, h('label', { for: 'goal-protein' }, 'Protein (g)'), protein),
+      ),
+      error,
+      h('button', { class: 'btn-block btn-lg', onclick: save }, 'Save'),
+    ),
+    { title: 'Daily goals' },
+  );
+  kcal.focus();
 }
 
 /** "350 kcal · 7 g protein per 100 g" */

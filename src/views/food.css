@@ -13,6 +13,11 @@
 .food-total-protein { font-size: 1.75rem; }
 .food-total-unit { font-size: 1.1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 
+.food-goals-btn { min-height: 40px; margin: -10px -12px -10px 0; padding: 0 12px; font-size: 0.875rem; }
+.food-goal { flex: 1 1 100%; }
+.food-goal-bar { height: 6px; margin: 8px 0 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.food-goal-bar > div { height: 100%; border-radius: inherit; background: var(--blue); }
+
 .food-chip-new { background: transparent; border-color: var(--border); color: var(--link); }
 
 .food-entry { display: flex; align-items: center; gap: 8px; }

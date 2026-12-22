@@ -381,6 +381,12 @@ function parseSettings(raw: unknown): BackupSettings {
     if (obj.programId !== null && typeof obj.programId !== 'string') fail('Settings: "programId" must be text or null.');
     out.programId = obj.programId;
   }
+  for (const key of ['kcalGoal', 'proteinGoal'] as const) {
+    const goal = obj[key];
+    if (goal === undefined) continue;
+    if (goal !== null && (!isFiniteNum(goal) || goal <= 0)) fail(`Settings: "${key}" must be a positive number or null.`);
+    out[key] = goal;
+  }
   return out;
 }
 
@@ -449,12 +455,14 @@ export function validateBackup(data: unknown): ValidationResult {
 export async function importBackup(data: BackupFile): Promise<void> {
   await db.transaction('rw', [db.exercises, db.workouts, db.sets, db.settings, db.foods, db.foodSessions, db.foodEntries], async () => {
     const lastBackupAt = (await db.settings.get('lastBackupAt'))?.value ?? null;
+    // Backups from before food goals existed leave the current goals alone, like the food data below.
+    const keptGoals = (await db.settings.bulkGet(['kcalGoal', 'proteinGoal'])).filter((r) => r !== undefined && !(r.key in data.settings)) as SettingRow[];
     await Promise.all([db.sets.clear(), db.workouts.clear(), db.exercises.clear(), db.settings.clear()]);
     await db.exercises.bulkAdd(data.exercises);
     await db.workouts.bulkAdd(data.workouts);
     await db.sets.bulkAdd(data.sets);
     const rows: SettingRow[] = Object.entries(data.settings).map(([key, value]) => ({ key, value }));
-    rows.push({ key: 'lastBackupAt', value: lastBackupAt });
+    rows.push(...keptGoals, { key: 'lastBackupAt', value: lastBackupAt });
     await db.settings.bulkAdd(rows);
     if (data.food) {
       await Promise.all([db.foodEntries.clear(), db.foodSessions.clear(), db.foods.clear()]);
