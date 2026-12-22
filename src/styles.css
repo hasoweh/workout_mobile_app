@@ -10,14 +10,14 @@
   --text: #111317;
   --muted: #6b7280;
   /* Muted sage and dusty blue. --blue is a fill (dark text on it); use --link for blue text and outlines. */
-  --accent: #53774f;
+  --accent: #3f7a3c;
   --on-accent: #ffffff;
   /* Start/Finish buttons: soft sage with dark text, same in both modes */
-  --go: #a9bda0;
+  --go: #8fb583;
   --on-go: #1d2b20;
-  --blue: #96b1ce;
+  --blue: #7ea6d6;
   --on-blue: #17222f;
-  --link: #446992;
+  --link: #2f639f;
   --danger: #dc2626;
   --border: #e3e5e9;
   --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.08);
@@ -33,11 +33,11 @@
     --surface-2: #23272e;
     --text: #f2f4f7;
     --muted: #8d949e;
-    --accent: #9dbb95;
+    --accent: #7fb873;
     --on-accent: #1d2b20;
-    --blue: #8fabc9;
+    --blue: #6f9bd1;
     --on-blue: #17222f;
-    --link: #a3bddb;
+    --link: #8db6ea;
     --danger: #f2554f;
     --border: #262a31;
     --shadow: none;
