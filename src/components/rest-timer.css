@@ -4,8 +4,6 @@
   overflow: hidden; background: var(--surface); border-top: 1px solid var(--border);
 }
 .rest-timer[hidden] { display: none; }
-/* Sit above the Log tab's fixed finish bar when it's showing. */
-body:has(.log-finish-bar) .rest-timer { bottom: calc(133px + env(safe-area-inset-bottom)); }
 
 .rest-fill {
   position: absolute; inset: 0 auto 0 0; width: 0;
@@ -28,6 +26,4 @@ body:has(.log-finish-bar) .rest-timer { bottom: calc(133px + env(safe-area-inset
 
 /* Keep page content and toasts clear of the bar while it's visible. */
 body:has(.rest-timer:not([hidden])) #app { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
-body:has(.rest-timer:not([hidden])) .log-active { padding-bottom: 140px; }
 body:has(.rest-timer:not([hidden])) .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
-body:has(.rest-timer:not([hidden])):has(.log-finish-bar) .toast { bottom: calc(205px + env(safe-area-inset-bottom)); }
