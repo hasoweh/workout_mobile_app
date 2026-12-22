@@ -56,7 +56,7 @@
  */
 button.mb-btn {
   --mb-fill: var(--blue);
-  --mb-color: #ffffff;
+  --mb-color: #e3ebf4;
   --mb-duration: 3s;
   --mb-width: 3px;
   border: var(--mb-width) solid transparent;
