@@ -1,6 +1,6 @@
 import { db, type Food, type FoodUnit } from '../db';
 import { h } from '../lib/dom';
-import { caloriesFor, closeSession, getOpenSession, logFood, pastSessions, proteinFor, sessionEntries, totalKcal, totalProtein } from '../lib/food';
+import { caloriesFor, closeSession, getOpenSession, logFood, logOneOff, pastSessions, proteinFor, sessionEntries, totalKcal, totalProtein } from '../lib/food';
 import { fmtNum, formatDate, formatTime } from '../lib/format';
 import { getSettings, setSetting, type Settings } from '../lib/settings';
 import { confirmDialog, openSheet, safe, toast } from '../lib/ui';
@@ -69,6 +69,7 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
   const foodChips = h('div', { class: 'chips' },
     ...foods.map((f) => h('button', { class: 'chip', onclick: () => openAmountSheet(f, rerender) }, f.name)),
     h('button', { class: 'chip food-chip-new', onclick: () => openFoodEditor(null, rerender) }, '+ New food'),
+    h('button', { class: 'chip food-chip-new', onclick: () => openOneOffSheet(rerender) }, '+ One-off'),
   );
 
   const eaten = entries.length
@@ -76,7 +77,7 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
         h('li', { class: 'food-entry' },
           h('div', { class: 'grow' },
             h('div', {}, e.name),
-            h('div', { class: 'muted small' }, `${fmtNum(e.amount)} ${e.unit} · ${formatTime(e.createdAt)}`),
+            h('div', { class: 'muted small' }, `${e.amount === undefined ? 'One-off' : `${fmtNum(e.amount)} ${e.unit}`} · ${formatTime(e.createdAt)}`),
           ),
           h('div', { class: 'food-entry-kcal' },
             h('strong', {}, kcalText(e.kcal)),
@@ -92,7 +93,7 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
     h('section', { class: 'card stack' },
       h('h2', { class: 'food-h2' }, 'Add food'),
       foodChips,
-      h('p', { class: 'muted small' }, 'Tap a food, enter how much you ate, and it is added to the total. Edit a food from its sheet.'),
+      h('p', { class: 'muted small' }, 'Tap a food, enter how much you ate, and it is added to the total. Edit a food from its sheet. Use One-off for something you don\'t want to keep in this list.'),
     ),
     h('section', { class: 'card stack' }, h('h2', { class: 'food-h2' }, 'Eaten'), eaten),
     past.length
@@ -231,6 +232,60 @@ function openAmountSheet(food: Food, rerender: () => Promise<void>): void {
   amount.select();
 }
 
+/** The number in `input`, or null when it is empty or not a number. */
+function num(input: HTMLInputElement): number | null {
+  const n = Number(input.value.replace(',', '.'));
+  return input.value.trim() !== '' && Number.isFinite(n) ? n : null;
+}
+
+/** Logs something typed in directly (e.g. a takeaway sandwich) without saving it as a food. */
+function openOneOffSheet(rerender: () => Promise<void>): void {
+  const onkeydown = (e: Event) => { if ((e as KeyboardEvent).key === 'Enter') add(); };
+  const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'off', placeholder: 'e.g. Subway sandwich', id: 'oneoff-name', onkeydown });
+  const kcal = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', id: 'oneoff-kcal', onkeydown });
+  const protein = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', placeholder: 'Optional', id: 'oneoff-protein', onkeydown });
+  const error = h('p', { class: 'food-error', hidden: true });
+  const showError = (msg: string) => { error.textContent = msg; error.hidden = false; };
+  const addBtn: HTMLButtonElement = h('button', { class: 'btn-block btn-lg' }, 'Add');
+
+  const add = safe(async () => {
+    if (addBtn.disabled) return;
+    const trimmed = name.value.trim().replace(/\s+/g, ' ');
+    const k = num(kcal);
+    const p = num(protein);
+    if (!trimmed) return showError('Enter a name.');
+    if (k === null || k < 0) return showError('Enter the calories.');
+    // A number input reports unparseable text as '', so check validity too.
+    if (protein.validity.badInput || (p !== null && p < 0)) return showError('Protein must be a number, or leave it empty.');
+    addBtn.disabled = true;
+    try {
+      await logOneOff(trimmed, k, p ?? undefined);
+    } catch (err) {
+      addBtn.disabled = false;
+      throw err;
+    }
+    close();
+    toast(`Added ${trimmed}: ${kcalText(k)}${p === null ? '' : `, ${proteinText(p)}`}`);
+    await rerender();
+  });
+  addBtn.addEventListener('click', add);
+
+  const close = openSheet(
+    h('div', { class: 'stack' },
+      h('div', {}, h('label', { for: 'oneoff-name' }, 'What did you eat?'), name),
+      h('div', { class: 'row food-per-row' },
+        h('div', { class: 'grow' }, h('label', { for: 'oneoff-kcal' }, 'Calories (kcal)'), kcal),
+        h('div', { class: 'grow' }, h('label', { for: 'oneoff-protein' }, 'Protein (g)'), protein),
+      ),
+      h('p', { class: 'muted small' }, 'Enter the totals for everything you ate. This is not saved to your foods.'),
+      error,
+      addBtn,
+    ),
+    { title: 'One-off food' },
+  );
+  name.focus();
+}
+
 /** Add/edit sheet for a food in the lookup; `food` null adds a new one. */
 function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void {
   let unit: FoodUnit = food?.unit ?? 'g';
@@ -248,11 +303,6 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
   const drawUnits = () => unitRow.replaceChildren(...(['g', 'ml'] as const).map((u) =>
     h('button', { class: `chip${u === unit ? ' active' : ''}`, 'aria-pressed': String(u === unit), onclick: () => { unit = u; drawUnits(); } }, u)));
   drawUnits();
-
-  const num = (input: HTMLInputElement) => {
-    const n = Number(input.value.replace(',', '.'));
-    return input.value.trim() !== '' && Number.isFinite(n) ? n : null;
-  };
 
   const save = async () => {
     const trimmed = name.value.trim().replace(/\s+/g, ' ');
