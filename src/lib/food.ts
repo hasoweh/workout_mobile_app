@@ -25,16 +25,25 @@ export const totalKcal = (entries: FoodEntry[]) => entries.reduce((sum, e) => su
 /** Protein over the entries that have a protein value. */
 export const totalProtein = (entries: FoodEntry[]) => entries.reduce((sum, e) => sum + (e.protein ?? 0), 0);
 
-/** Logs `amount` of `food` to the open counter, opening one if needed. */
+/** Logs `amount` of `food` to the open counter. */
 export async function logFood(food: Food, amount: number): Promise<void> {
+  await addEntry({
+    foodId: food.id, name: food.name, amount, unit: food.unit, kcal: caloriesFor(food, amount), protein: proteinFor(food, amount),
+  });
+}
+
+/** Logs something typed in directly to the open counter, without adding it to the foods. */
+export async function logOneOff(name: string, kcal: number, protein?: number): Promise<void> {
+  await addEntry({ name, kcal, protein });
+}
+
+/** Adds an entry to the open counter, opening one if needed. */
+async function addEntry({ protein, ...fields }: Omit<FoodEntry, 'id' | 'sessionId' | 'createdAt'>): Promise<void> {
   await db.transaction('rw', db.foodSessions, db.foodEntries, async () => {
     const now = Date.now();
     const session = await getOpenSession();
     const sessionId = session?.id ?? await db.foodSessions.add({ startedAt: now } as FoodSession);
-    const entry = {
-      sessionId, foodId: food.id, name: food.name, amount, unit: food.unit, kcal: caloriesFor(food, amount), createdAt: now,
-    } as FoodEntry;
-    const protein = proteinFor(food, amount);
+    const entry = { ...fields, sessionId, createdAt: now } as FoodEntry;
     if (protein !== undefined) entry.protein = protein;
     await db.foodEntries.add(entry);
   });

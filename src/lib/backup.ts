@@ -336,16 +336,17 @@ function parseFood(raw: unknown): FoodBackup | undefined {
     if (!isObj(e)) fail(`${where} is not an object.`);
     const id = checkUniqueId(entryIds, e.id, where);
     if (!isPosInt(e.sessionId) || !sessionIds.has(e.sessionId)) fail(`${where}: refers to counter ${JSON.stringify(e.sessionId)}, which is not in the file.`);
-    // foodId may point at a since-deleted food: entries carry their own name and calories.
-    if (!isPosInt(e.foodId)) fail(`${where}: "foodId" must be a positive whole number.`);
     if (typeof e.name !== 'string') fail(`${where}: "name" must be text.`);
-    if (!isFiniteNum(e.amount) || e.amount < 0) fail(`${where}: "amount" must be a non-negative number.`);
     if (!isFiniteNum(e.kcal) || e.kcal < 0) fail(`${where}: "kcal" must be a non-negative number.`);
-    if (e.unit !== 'g' && e.unit !== 'ml') fail(`${where}: "unit" must be "g" or "ml".`);
-    const entry: FoodEntry = {
-      id, sessionId: e.sessionId, foodId: e.foodId, name: e.name, amount: e.amount, unit: e.unit, kcal: e.kcal,
-      createdAt: reqTimestamp(e, 'createdAt', where),
-    };
+    const entry: FoodEntry = { id, sessionId: e.sessionId, name: e.name, kcal: e.kcal, createdAt: reqTimestamp(e, 'createdAt', where) };
+    // One-off entries have no foodId, amount or unit.
+    if ([e.foodId, e.amount, e.unit].some((v) => v !== undefined && v !== null)) {
+      // foodId may point at a since-deleted food: entries carry their own name and calories.
+      if (!isPosInt(e.foodId)) fail(`${where}: "foodId" must be a positive whole number.`);
+      if (!isFiniteNum(e.amount) || e.amount < 0) fail(`${where}: "amount" must be a non-negative number.`);
+      if (e.unit !== 'g' && e.unit !== 'ml') fail(`${where}: "unit" must be "g" or "ml".`);
+      Object.assign(entry, { foodId: e.foodId, amount: e.amount, unit: e.unit });
+    }
     const protein = optNumber(e, 'protein', where);
     if (protein !== undefined) entry.protein = protein;
     return entry;

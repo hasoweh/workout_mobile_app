@@ -102,15 +102,16 @@ export interface FoodSession {
 
 /**
  * One eaten portion. Name, unit and kcal are copied from the food when logged, so editing or
- * deleting a food later never changes past totals.
+ * deleting a food later never changes past totals. One-off entries (typed in directly, never saved
+ * as a food) have no foodId, amount or unit.
  */
 export interface FoodEntry {
   id: number;
   sessionId: number;
-  foodId: number;
+  foodId?: number;
   name: string;
-  amount: number;
-  unit: FoodUnit;
+  amount?: number;
+  unit?: FoodUnit;
   kcal: number;
   /** Grams of protein; unset when the food had no protein value when logged. */
   protein?: number;
