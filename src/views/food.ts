@@ -1,10 +1,16 @@
-import { db, type Food, type FoodUnit } from '../db';
+import { db, FOOD_CATEGORIES, type Food, type FoodCategory, type FoodUnit } from '../db';
 import { h } from '../lib/dom';
 import { caloriesFor, closeSession, getOpenSession, logFood, logOneOff, pastSessions, proteinFor, sessionEntries, totalKcal, totalProtein } from '../lib/food';
 import { fmtNum, formatDate, formatTime } from '../lib/format';
 import { getSettings, setSetting, type Settings } from '../lib/settings';
 import { confirmDialog, openSheet, safe, toast } from '../lib/ui';
 import './food.css';
+
+const CATEGORY_LABELS: Record<FoodCategory, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' };
+
+type SectionKey = FoodCategory | 'unsorted';
+/** Expanded food sections. Kept outside the view so they stay open across re-renders and tab switches. */
+const openSections = new Set<SectionKey>(['unsorted']);
 
 /** Food tab: a running calorie total for the open counter, built from a lookup of foods. */
 export async function foodView(root: HTMLElement): Promise<void> {
@@ -66,8 +72,12 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
     h('button', { class: 'btn-secondary btn-block', onclick: newCounter, disabled: entries.length === 0 }, 'Start new counter'),
   );
 
-  const foodChips = h('div', { class: 'chips' },
-    ...foods.map((f) => h('button', { class: 'chip', onclick: () => openAmountSheet(f, rerender) }, f.name)),
+  const unsorted = foods.filter((f) => f.category === undefined);
+  const foodSections = h('div', {},
+    ...FOOD_CATEGORIES.map((c) => foodSection(c, CATEGORY_LABELS[c], foods.filter((f) => f.category === c), rerender)),
+    unsorted.length ? foodSection('unsorted', 'Unsorted', unsorted, rerender) : null,
+  );
+  const newChips = h('div', { class: 'chips' },
     h('button', { class: 'chip food-chip-new', onclick: () => openFoodEditor(null, rerender) }, '+ New food'),
     h('button', { class: 'chip food-chip-new', onclick: () => openOneOffSheet(rerender) }, '+ One-off'),
   );
@@ -92,8 +102,9 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
     totalCard,
     h('section', { class: 'card stack' },
       h('h2', { class: 'food-h2' }, 'Add food'),
-      foodChips,
-      h('p', { class: 'muted small' }, 'Tap a food, enter how much you ate, and it is added to the total. Edit a food from its sheet. Use One-off for something you don\'t want to keep in this list.'),
+      foodSections,
+      newChips,
+      h('p', { class: 'muted small' }, 'Tap a food, enter how much you ate, and it is added to the total. Edit a food or move it to another section from its sheet. Use One-off for something you don\'t want to keep in this list.'),
     ),
     h('section', { class: 'card stack' }, h('h2', { class: 'food-h2' }, 'Eaten'), eaten),
     past.length
@@ -113,6 +124,20 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
         )
       : null,
   );
+}
+
+/** An expandable section of the food list. */
+function foodSection(key: SectionKey, label: string, foods: Food[], rerender: () => Promise<void>): HTMLElement {
+  const details = h('details', {
+    class: 'food-section', open: openSections.has(key),
+    ontoggle: () => { if (details.open) openSections.add(key); else openSections.delete(key); },
+  },
+    h('summary', {}, h('span', { class: 'grow' }, label), h('span', { class: 'muted small' }, foods.length)),
+    foods.length
+      ? h('div', { class: 'chips' }, ...foods.map((f) => h('button', { class: 'chip', onclick: () => openAmountSheet(f, rerender) }, f.name)))
+      : h('p', { class: 'muted small' }, 'No foods here yet. To move one here, tap it, then Edit food.'),
+  );
+  return details;
 }
 
 /** A running total; with a goal it reads "1,250 / 2,200 kcal" and has a thin progress bar under it. */
@@ -289,6 +314,7 @@ function openOneOffSheet(rerender: () => Promise<void>): void {
 /** Add/edit sheet for a food in the lookup; `food` null adds a new one. */
 function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void {
   let unit: FoodUnit = food?.unit ?? 'g';
+  let category = food?.category;
   const name = h('input', { type: 'text', value: food?.name ?? '', maxlength: 60, autocomplete: 'off', id: 'food-name' });
   const kcal = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: food ? String(food.kcal) : '', id: 'food-kcal' });
   const protein = h('input', {
@@ -304,6 +330,12 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
     h('button', { class: `chip${u === unit ? ' active' : ''}`, 'aria-pressed': String(u === unit), onclick: () => { unit = u; drawUnits(); } }, u)));
   drawUnits();
 
+  const categoryRow = h('div', { class: 'chips', role: 'group', 'aria-label': 'Section' });
+  const drawCategories = () => categoryRow.replaceChildren(...[...FOOD_CATEGORIES, undefined].map((c) =>
+    h('button', { class: `chip${c === category ? ' active' : ''}`, 'aria-pressed': String(c === category), onclick: () => { category = c; drawCategories(); } },
+      c ? CATEGORY_LABELS[c] : 'Unsorted')));
+  drawCategories();
+
   const save = async () => {
     const trimmed = name.value.trim().replace(/\s+/g, ' ');
     const k = num(kcal);
@@ -316,9 +348,9 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
     const clash = (await db.foods.toArray()).find((f) => f.id !== food?.id && f.name.toLowerCase() === trimmed.toLowerCase());
     if (clash) return showError(`"${clash.name}" already exists.`);
     try {
-      // Clearing the protein field removes the value (Dexie deletes a key updated to undefined).
-      if (food) await db.foods.update(food.id, { name: trimmed, kcal: k, protein: pr ?? undefined, per: p, unit });
-      else await db.foods.add({ name: trimmed, kcal: k, ...(pr === null ? {} : { protein: pr }), per: p, unit, createdAt: Date.now() } as Food);
+      // Clearing the protein or section removes the value (Dexie deletes a key updated to undefined).
+      if (food) await db.foods.update(food.id, { name: trimmed, kcal: k, protein: pr ?? undefined, per: p, unit, category });
+      else await db.foods.add({ name: trimmed, kcal: k, ...(pr === null ? {} : { protein: pr }), per: p, unit, ...(category ? { category } : {}), createdAt: Date.now() } as Food);
     } catch (err) {
       return showError(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -348,6 +380,7 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
         h('div', {}, h('label', {}, 'Unit'), unitRow),
       ),
       h('p', { class: 'muted small' }, 'Calories and protein are for this amount, e.g. per 100 g. Protein is optional.'),
+      h('div', {}, h('label', {}, 'Section'), categoryRow),
       error,
       h('button', { class: 'btn-block btn-lg', onclick: () => void save() }, food ? 'Save' : 'Add food'),
       food ? h('button', { class: 'btn-danger btn-block', onclick: remove }, 'Delete food') : null,

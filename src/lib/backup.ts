@@ -1,4 +1,4 @@
-import { db, legacyMuscles, MUSCLES, type Exercise, type Food, type FoodEntry, type FoodSession, type Muscle, type Program, type ProgramDay, type ProgramExercise, type SettingRow, type Workout, type WorkoutSet } from '../db';
+import { db, FOOD_CATEGORIES, legacyMuscles, MUSCLES, type Exercise, type Food, type FoodCategory, type FoodEntry, type FoodSession, type Muscle, type Program, type ProgramDay, type ProgramExercise, type SettingRow, type Workout, type WorkoutSet } from '../db';
 import { sortSets } from './analytics';
 import { getSettings, setSetting, type Settings } from './settings';
 
@@ -319,6 +319,10 @@ function parseFood(raw: unknown): FoodBackup | undefined {
     const food: Food = { id, name: f.name, kcal: f.kcal, per: f.per, unit: f.unit, createdAt: reqTimestamp(f, 'createdAt', where) };
     const protein = optNumber(f, 'protein', where);
     if (protein !== undefined) food.protein = protein;
+    if (f.category !== undefined && f.category !== null) {
+      if (!FOOD_CATEGORIES.includes(f.category as FoodCategory)) fail(`${where}: "category" must be one of ${FOOD_CATEGORIES.join(', ')}.`);
+      food.category = f.category as FoodCategory;
+    }
     return food;
   });
   const sessionIds = new Set<number>();

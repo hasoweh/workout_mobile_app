@@ -20,6 +20,20 @@
 
 .food-chip-new { background: transparent; border-color: var(--border); color: var(--link); }
 
+.food-section { border-bottom: 1px solid var(--border); }
+.food-section > summary {
+  display: flex; align-items: center; gap: 10px; min-height: var(--tap);
+  font-weight: 600; list-style: none; cursor: pointer;
+}
+.food-section > summary::-webkit-details-marker { display: none; }
+.food-section > summary::after {
+  content: ''; width: 8px; height: 8px; margin: -4px 4px 0 0;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.food-section[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.food-section > .chips { padding: 4px 0 16px; }
+.food-section > p { margin: 0 0 16px; }
+
 .food-entry { display: flex; align-items: center; gap: 8px; }
 .food-entry-kcal { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 
