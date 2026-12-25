@@ -81,6 +81,10 @@ export interface SettingRow {
 
 export type FoodUnit = 'g' | 'ml';
 
+/** Sections of the food list, in display order. */
+export const FOOD_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'snacks'] as const;
+export type FoodCategory = (typeof FOOD_CATEGORIES)[number];
+
 /** A food in the calorie lookup: `kcal` calories (and optionally `protein` grams) per `per` grams (or ml). */
 export interface Food {
   id: number;
@@ -90,6 +94,8 @@ export interface Food {
   protein?: number;
   per: number;
   unit: FoodUnit;
+  /** Section of the food list. Unset until the user picks one. */
+  category?: FoodCategory;
   createdAt: number;
 }
 
