@@ -323,6 +323,8 @@ function parseFood(raw: unknown): FoodBackup | undefined {
       if (!FOOD_CATEGORIES.includes(f.category as FoodCategory)) fail(`${where}: "category" must be one of ${FOOD_CATEGORIES.join(', ')}.`);
       food.category = f.category as FoodCategory;
     }
+    const barcode = optString(f, 'barcode', where);
+    if (barcode !== undefined) food.barcode = barcode;
     return food;
   });
   const sessionIds = new Set<number>();

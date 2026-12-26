@@ -28,6 +28,12 @@ src/
 public/            icons (generated from icon.svg)
 ```
 
+## Barcode scanning
+
+Food → **Scan barcode** reads a product barcode with the camera and looks it up on [Open Food Facts](https://world.openfoodfacts.org) (ODbL). This is the only feature that uses the network: it sends the barcode and nothing else. The product is saved to the food list with its barcode, so scanning it again works offline.
+
+Reading the camera uses Chrome's built-in `BarcodeDetector` (Chrome on Android) and needs HTTPS or `localhost`. Other browsers get a field to type the number.
+
 ## Testing on the phone
 
 Service workers only run over HTTPS or on `localhost`, so a plain `http://<pc-ip>:5173` on the phone loads the app but **won't install it or work offline**. Options:

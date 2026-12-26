@@ -96,6 +96,8 @@ export interface Food {
   unit: FoodUnit;
   /** Section of the food list. Unset until the user picks one. */
   category?: FoodCategory;
+  /** Normalized EAN/UPC barcode, set for foods added by scanning. */
+  barcode?: string;
   createdAt: number;
 }
 
