@@ -1,7 +1,9 @@
+import { scanBarcode } from '../components/barcode-scanner';
 import { db, FOOD_CATEGORIES, type Food, type FoodCategory, type FoodUnit } from '../db';
 import { h } from '../lib/dom';
 import { caloriesFor, closeSession, getOpenSession, logFood, logOneOff, pastSessions, proteinFor, sessionEntries, totalKcal, totalProtein } from '../lib/food';
 import { fmtNum, formatDate, formatTime } from '../lib/format';
+import { fetchProduct } from '../lib/openfoodfacts';
 import { getSettings, setSetting, type Settings } from '../lib/settings';
 import { confirmDialog, openSheet, safe, toast } from '../lib/ui';
 import './food.css';
@@ -78,6 +80,7 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
     unsorted.length ? foodSection('unsorted', 'Unsorted', unsorted, rerender) : null,
   );
   const newChips = h('div', { class: 'chips' },
+    h('button', { class: 'chip food-chip-new', onclick: safe(() => scanFood(rerender)) }, 'Scan barcode'),
     h('button', { class: 'chip food-chip-new', onclick: () => openFoodEditor(null, rerender) }, '+ New food'),
     h('button', { class: 'chip food-chip-new', onclick: () => openOneOffSheet(rerender) }, '+ One-off'),
   );
@@ -104,7 +107,7 @@ async function build(rerender: () => Promise<void>): Promise<HTMLElement> {
       h('h2', { class: 'food-h2' }, 'Add food'),
       foodSections,
       newChips,
-      h('p', { class: 'muted small' }, 'Tap a food, enter how much you ate, and it is added to the total. Edit a food or move it to another section from its sheet. Use One-off for something you don\'t want to keep in this list.'),
+      h('p', { class: 'muted small' }, 'Tap a food, enter how much you ate, and it is added to the total. Scan a barcode to look a product up on Open Food Facts and save it here. Edit a food or move it to another section from its sheet. Use One-off for something you don\'t want to keep in this list.'),
     ),
     h('section', { class: 'card stack' }, h('h2', { class: 'food-h2' }, 'Eaten'), eaten),
     past.length
@@ -311,14 +314,64 @@ function openOneOffSheet(rerender: () => Promise<void>): void {
   name.focus();
 }
 
-/** Add/edit sheet for a food in the lookup; `food` null adds a new one. */
-function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void {
-  let unit: FoodUnit = food?.unit ?? 'g';
+/** Scans a barcode: a food saved with it before goes straight to the amount, otherwise it is looked up and offered as a new food. */
+async function scanFood(rerender: () => Promise<void>): Promise<void> {
+  const barcode = await scanBarcode();
+  if (!barcode) return;
+  const known = await db.foods.filter((f) => f.barcode === barcode).first();
+  if (known) openAmountSheet(known, rerender);
+  else lookUpFood(barcode, rerender);
+}
+
+/** Looks `barcode` up on Open Food Facts and opens the editor with the result. */
+function lookUpFood(barcode: string, rerender: () => Promise<void>): void {
+  const abort = new AbortController();
+  const body = h('div', { class: 'stack' }, h('p', { class: 'muted', role: 'status' }, `Looking up ${barcode} on Open Food Facts…`));
+  const close = openSheet(body, { title: 'Scan barcode', onClose: () => abort.abort() });
+  const edit = (draft: Omit<FoodDraft, 'barcode'>) => {
+    close();
+    openFoodEditor(null, rerender, { ...draft, barcode });
+  };
+
+  fetchProduct(barcode, abort.signal).then((product) => {
+    if (abort.signal.aborted) return;
+    if (!product) return edit({ note: `${barcode} is not in Open Food Facts. Enter the values from the label and it is remembered for the next scan.` });
+    const missing = [product.name ? '' : 'name', product.kcal === undefined ? 'calories' : '', product.protein === undefined ? 'protein' : ''].filter(Boolean);
+    edit({
+      ...product,
+      note: missing.length
+        ? `From Open Food Facts, which has no ${missing.join(' or ')} for this product. Add what's missing from the label.`
+        : 'From Open Food Facts. Check the values against the label.',
+    });
+  }).catch((err: unknown) => {
+    if (abort.signal.aborted) return;
+    console.error(err);
+    body.replaceChildren(
+      h('p', { role: 'alert' }, navigator.onLine
+        ? 'Could not reach Open Food Facts. Try again, or enter the food yourself.'
+        : 'You are offline, so this product can\'t be looked up. Try again later, or enter the food yourself.'),
+      h('button', { class: 'btn-block btn-lg', onclick: () => { close(); lookUpFood(barcode, rerender); } }, 'Try again'),
+      h('button', { class: 'btn-secondary btn-block', onclick: () => edit({ note: `Barcode ${barcode} is saved with this food.` }) }, 'Enter it myself'),
+    );
+  });
+}
+
+/** Starting values for a new food that was scanned. */
+interface FoodDraft extends Partial<Pick<Food, 'name' | 'kcal' | 'protein' | 'unit'>> {
+  barcode: string;
+  /** Shown above the fields. */
+  note: string;
+}
+
+/** Add/edit sheet for a food in the lookup; `food` null adds a new one. After adding a scanned `draft` it asks for the amount eaten. */
+function openFoodEditor(food: Food | null, rerender: () => Promise<void>, draft?: FoodDraft): void {
+  const initial = food ?? draft;
+  let unit: FoodUnit = initial?.unit ?? 'g';
   let category = food?.category;
-  const name = h('input', { type: 'text', value: food?.name ?? '', maxlength: 60, autocomplete: 'off', id: 'food-name' });
-  const kcal = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: food ? String(food.kcal) : '', id: 'food-kcal' });
+  const name = h('input', { type: 'text', value: (initial?.name ?? '').slice(0, 60), maxlength: 60, autocomplete: 'off', id: 'food-name' });
+  const kcal = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: initial?.kcal === undefined ? '' : String(initial.kcal), id: 'food-kcal' });
   const protein = h('input', {
-    type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: food?.protein === undefined ? '' : String(food.protein),
+    type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: initial?.protein === undefined ? '' : String(initial.protein),
     placeholder: 'Optional', id: 'food-protein',
   });
   const per = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: String(food?.per ?? 100), id: 'food-per' });
@@ -347,16 +400,19 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
     if (p === null || p <= 0) return showError('Enter the amount the calories are for, e.g. 100.');
     const clash = (await db.foods.toArray()).find((f) => f.id !== food?.id && f.name.toLowerCase() === trimmed.toLowerCase());
     if (clash) return showError(`"${clash.name}" already exists.`);
+    let addedId: number | undefined;
     try {
       // Clearing the protein or section removes the value (Dexie deletes a key updated to undefined).
       if (food) await db.foods.update(food.id, { name: trimmed, kcal: k, protein: pr ?? undefined, per: p, unit, category });
-      else await db.foods.add({ name: trimmed, kcal: k, ...(pr === null ? {} : { protein: pr }), per: p, unit, ...(category ? { category } : {}), createdAt: Date.now() } as Food);
+      else addedId = await db.foods.add({ name: trimmed, kcal: k, ...(pr === null ? {} : { protein: pr }), per: p, unit, ...(category ? { category } : {}), ...(draft ? { barcode: draft.barcode } : {}), createdAt: Date.now() } as Food);
     } catch (err) {
       return showError(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
     }
     close();
     toast(food ? 'Food saved' : 'Food added');
     await rerender();
+    const added = draft && addedId !== undefined ? await db.foods.get(addedId) : undefined;
+    if (added) openAmountSheet(added, rerender);
   };
 
   const remove = safe(async () => {
@@ -370,6 +426,7 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
 
   const close = openSheet(
     h('div', { class: 'stack' },
+      draft ? h('p', { class: 'muted small' }, draft.note) : null,
       h('div', {}, h('label', { for: 'food-name' }, 'Name'), name),
       h('div', { class: 'row food-per-row' },
         h('div', { class: 'grow' }, h('label', { for: 'food-kcal' }, 'Calories (kcal)'), kcal),
@@ -387,5 +444,5 @@ function openFoodEditor(food: Food | null, rerender: () => Promise<void>): void 
     ),
     { title: food ? 'Edit food' : 'New food' },
   );
-  if (!food) name.focus();
+  if (!initial?.name) name.focus();
 }
