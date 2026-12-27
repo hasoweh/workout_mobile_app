@@ -34,7 +34,6 @@ const DEMOS = {
   'barbell-squat': ['Squat', 'Back Squat'],
   'front-squat': [],
   'machine-leg-press': ['Leg Press'],
-  'machine-horizontal-leg-press': ['Leg Press Double Swing', 'Double Swing Leg Press', 'Horizontal Leg Press'],
   'bulgarian-split-squat': [],
   'forward-lunge': ['Lunge'],
   'machine-leg-extension': ['Leg Extension'],
