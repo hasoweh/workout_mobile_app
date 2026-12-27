@@ -23,6 +23,7 @@ src/
   router.ts        hash router (#/log, #/log/12, ...)
   lib/             shared logic: settings, units/formatting, analytics (e1RM, PRs), backup (JSON/CSV), DOM + UI helpers
   components/      reusable widgets (exercise picker, rest timer, ...) and vanilla ports of UI effects (moving-border)
+  vendor/          third-party code kept in the repo (3D demo player)
   views/           one module per tab (log, program, progress, settings; history/ holds the past-workout list and detail used by log), with subfolders for larger tabs
   styles.css       theme tokens (auto dark mode), large tap targets
 public/            icons (generated from icon.svg)
@@ -30,9 +31,15 @@ public/            icons (generated from icon.svg)
 
 ## Barcode scanning
 
-Food → **Scan barcode** reads a product barcode with the camera and looks it up on [Open Food Facts](https://world.openfoodfacts.org) (ODbL). This is the only feature that uses the network: it sends the barcode and nothing else. The product is saved to the food list with its barcode, so scanning it again works offline.
+Food → **Scan barcode** reads a product barcode with the camera and looks it up on [Open Food Facts](https://world.openfoodfacts.org) (ODbL). This is the only feature that contacts another service: it sends the barcode and nothing else. The product is saved to the food list with its barcode, so scanning it again works offline.
 
 Reading the camera uses Chrome's built-in `BarcodeDetector` (Chrome on Android) and needs HTTPS or `localhost`. Other browsers get a field to type the number.
+
+## Exercise demos
+
+Exercises with a **▶ Demo** button open a 3D animation from [TalktoFit 3D Exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT). An exercise gets its demo by name: `scripts/build-demos.mjs` lists the demos and the names they match, and copies the needed files into `public/demos` (male body only). To add one, extend that list and run `node scripts/build-demos.mjs <checkout of that repository>`.
+
+The 3D code is a separate chunk that loads when a demo opens. Demo files are not in the app's precache: the service worker keeps each one after its first use, and Settings → Exercise demos downloads everything for the exercises on the phone. The player in `src/vendor/talktofit` is an unmodified copy.
 
 ## Testing on the phone
 

@@ -26,7 +26,14 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,txt}'],
+        // Exercise demos (26 MB) are not part of the app download: each file is kept once it was used. See src/lib/demos.ts.
+        runtimeCaching: [{
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/demos/v1/'),
+          handler: 'CacheFirst',
+          // ignoreVary: images are requested with other headers than the bulk download that stored them.
+          options: { cacheName: 'exercise-demos', cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } },
+        }],
       },
     }),
   ],

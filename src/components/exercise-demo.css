@@ -1,0 +1,13 @@
+.demo-btn {
+  min-height: 40px; padding: 0 12px; flex: none; white-space: nowrap;
+  background: var(--surface-2); color: var(--link); font-size: 0.875rem;
+}
+/* Always light: the body and the dark gym machines are hard to see on the dark theme */
+.demo-view { position: relative; height: min(48vh, 420px); border-radius: var(--radius); overflow: hidden; background: #dfe3e8; }
+.demo-view canvas { display: block; width: 100%; height: 100%; }
+.demo-status {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 16px; text-align: center; color: #3b4350;
+}
+.demo-status[hidden] { display: none; }
+.demo-status p, .demo-info { margin: 0; }

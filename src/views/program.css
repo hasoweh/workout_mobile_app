@@ -34,6 +34,6 @@
 }
 .program-badge.done { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
 .program-ex-list { margin-bottom: 12px; }
-.program-ex { align-items: baseline; }
-.program-ex-name { min-width: 0; }
+.program-ex { align-items: center; }
+.program-ex-name { min-width: 0; flex: 1; }
 .program-ex-target { flex-shrink: 0; font-variant-numeric: tabular-nums; }
