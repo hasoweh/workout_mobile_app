@@ -1,4 +1,5 @@
 import { MOVING_BORDER_BUTTON } from '../../components/moving-border';
+import { demoButton } from '../../components/exercise-demo';
 import { startRest, stopRest } from '../../components/rest-timer';
 import { workoutNameInput } from '../../components/workout-name';
 import { pickExercise } from '../../components/exercise-picker';
@@ -131,10 +132,13 @@ function exerciseCard(ctx: Ctx, exerciseId: number, sets: WorkoutSet[], { last, 
               `Target ${formatTarget(target)}${sets.length >= target.sets ? ' ✓' : ` · ${sets.length}/${target.sets} sets`}`)
           : null,
         historyText ? h('div', { class: 'muted small' }, historyText) : h('div', { class: 'muted small' }, 'First time — no history yet')),
-      h('button', {
-        type: 'button', class: 'btn-icon', 'aria-label': 'Exercise options',
-        onclick: () => cardMenu(ctx, exerciseId, ex, sets.length, index, ids),
-      }, '⋯'),
+      h('div', { class: 'log-card-actions' },
+        demoButton(ex),
+        h('button', {
+          type: 'button', class: 'btn-icon', 'aria-label': 'Exercise options',
+          onclick: () => cardMenu(ctx, exerciseId, ex, sets.length, index, ids),
+        }, '⋯'),
+      ),
     ),
     setList,
     entrySlot(ctx, exerciseId, ex, sets, last),

@@ -34,6 +34,7 @@ html:has(.log-top-bar) { scroll-padding-top: calc(68px + env(safe-area-inset-top
 .log-card { display: flex; flex-direction: column; gap: 12px; }
 .log-card-head { align-items: flex-start; }
 .log-card-title { min-width: 0; }
+.log-card-actions { display: flex; flex: none; }
 .log-card-title h2 { margin: 0 0 2px; font-size: 1.15rem; font-weight: 700; color: var(--link); }
 .log-target { color: var(--link); font-weight: 600; }
 .log-target.met { color: var(--accent); }

@@ -38,3 +38,4 @@
 }
 .settings-toggle input { width: 24px; height: 24px; min-height: 0; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 .settings-block { display: block; }
+.settings-link { color: var(--link); }

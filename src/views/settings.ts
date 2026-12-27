@@ -5,6 +5,7 @@ import { formatDate } from '../lib/format';
 import { getSettings, isBackupDue, setSetting, type Units } from '../lib/settings';
 import { confirmDialog, openSheet, toast } from '../lib/ui';
 import { refresh } from '../router';
+import { demosSection } from './settings/demos';
 import { exercisesSection } from './settings/exercises';
 import './settings.css';
 
@@ -12,10 +13,11 @@ const STEP_OPTIONS: Record<Units, number[]> = { kg: [1, 1.25, 2.5, 5], lb: [2.5,
 const DEFAULT_STEP: Record<Units, number> = { kg: 2.5, lb: 5 };
 
 export async function settingsView(root: HTMLElement): Promise<void> {
+  const demos = demosSection();
   const [backup, units, rest, exercises, storage] = await Promise.all([
-    backupSection(), unitsSection(), restSection(), exercisesSection(), storageSection(),
+    backupSection(), unitsSection(), restSection(), exercisesSection(demos.update), storageSection(), demos.update(),
   ]);
-  root.append(h('div', { class: 'stack settings' }, h('h1', {}, 'Settings'), backup, units, rest, exercises, storage, aboutSection()));
+  root.append(h('div', { class: 'stack settings' }, h('h1', {}, 'Settings'), backup, units, rest, demos.card, exercises, storage, aboutSection()));
 }
 
 /** Re-renders a section in place (keeps scroll position, unlike a full route refresh). */
@@ -249,6 +251,9 @@ function aboutSection(): HTMLElement {
     h('h2', { class: 'settings-h2' }, 'About'),
     h('p', {}, h('strong', {}, 'Workout Tracker')),
     h('p', { class: 'muted' }, 'All data stays on this phone. Back up regularly.'),
+    h('p', { class: 'muted small' },
+      '3D demos by TalktoFit, gym machines by gym3d, both under the MIT license. ',
+      h('a', { class: 'settings-link', href: 'licenses.txt', target: '_blank' }, 'Licenses')),
     h('button', { class: 'btn-danger btn-block', onclick: () => void deleteAll() }, 'Delete all data'),
   );
 }

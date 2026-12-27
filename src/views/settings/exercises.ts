@@ -1,18 +1,21 @@
 import { db, MUSCLES, type Exercise, type ExerciseType, type Muscle } from '../../db';
+import { demoButton } from '../../components/exercise-demo';
 import { muscleChips } from '../../components/muscle-chips';
 import { h } from '../../lib/dom';
 import { confirmDialog, openSheet, toast } from '../../lib/ui';
 
-/** "Exercises" settings card: searchable list grouped by primary muscle, tap to edit. */
-export async function exercisesSection(): Promise<HTMLElement> {
+/** "Exercises" settings card: searchable list grouped by primary muscle, tap to edit. `onListChange` runs after an edit. */
+export async function exercisesSection(onListChange: () => Promise<void>): Promise<HTMLElement> {
   const card = h('section', { class: 'card stack' });
   let query = '';
 
   const listEl = h('div', { class: 'settings-ex-groups' });
   const render = async () => {
     const exercises = await db.exercises.orderBy('name').toArray();
-    renderList(listEl, exercises, query, (ex) => void openEditor(ex, render));
+    renderList(listEl, exercises, query, (ex) => void openEditor(ex, changed));
   };
+
+  const changed = async () => { await render(); await onListChange(); };
 
   const search = h('input', {
     type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises',
@@ -22,7 +25,7 @@ export async function exercisesSection(): Promise<HTMLElement> {
   card.append(
     h('div', { class: 'spread' },
       h('h2', { class: 'settings-h2' }, 'Exercises'),
-      h('button', { class: 'btn-secondary', onclick: () => void openEditor(null, render) }, '+ New exercise'),
+      h('button', { class: 'btn-secondary', onclick: () => void openEditor(null, changed) }, '+ New exercise'),
     ),
     search,
     listEl,
@@ -129,6 +132,7 @@ async function openEditor(ex: Exercise | null, onChange: () => Promise<void>): P
   };
 
   const content = h('div', { class: 'stack' },
+    ex ? demoButton(ex) : null,
     h('div', {}, h('label', { for: 'settings-ex-name' }, 'Name'), name),
     muscleChips(muscles, (m) => { muscles = m; }),
     h('div', {}, h('label', {}, 'Type'), chipRow(['strength', 'cardio'] as const, () => type, (v) => { type = v; })),

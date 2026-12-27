@@ -1,4 +1,5 @@
 import { db, type Exercise, type Program, type ProgramDay } from '../db';
+import { demoButton } from '../components/exercise-demo';
 import { h } from '../lib/dom';
 import { formatTarget, nextDay, programHistory, startOfWeek, startProgramDay } from '../lib/programs';
 import { go, safe, toast } from '../lib/ui';
@@ -90,7 +91,8 @@ function dayCard(program: Program, day: ProgramDay, byId: Map<number, Exercise>,
     h('ol', { class: 'list program-ex-list' }, ...day.exercises.map((e) =>
       h('li', { class: 'spread program-ex' },
         h('span', { class: 'program-ex-name' }, byId.get(e.exerciseId)?.name ?? 'Unknown exercise'),
-        h('span', { class: 'muted small program-ex-target' }, formatTarget(e))))),
+        h('span', { class: 'muted small program-ex-target' }, formatTarget(e)),
+        demoButton(byId.get(e.exerciseId))))),
     h('button', {
       type: 'button', class: `${isNext ? 'btn-go' : 'btn-secondary'} btn-block btn-lg`, disabled: hasActive || count === 0, onclick: start(program, day),
     }, `Start ${day.name}`),
